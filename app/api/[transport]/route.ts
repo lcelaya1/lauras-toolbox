@@ -6,7 +6,8 @@ import { listMeetings, type Task } from "@/lib/meetings-store";
 import { addStandaloneTask, addTasks, deleteTask, listTasks, restoreTask, setDueDate, setTaskDone, updateTask } from "@/lib/meetings-tasks";
 import { listRecordings } from "@/lib/blob-store";
 import { findUnsavedMeetings, saveMeetingsIfNew } from "@/lib/meetings-sync";
-import { getPendingThreads, getRecentlyReplied, getThread, listAccounts } from "@/lib/mail";
+import { getPendingThreads, getRecentlyReplied, getThread, listAccounts, searchMail } from "@/lib/mail";
+import { LIMITS } from "@/lib/mail/common";
 
 export const maxDuration = 60;
 
@@ -357,7 +358,9 @@ Copy title and summary_markdown exactly as returned by the Granola connector's g
     });
     const accountsParam = z.array(z.string().email()).max(10).optional()
       .describe("Limit to these account emails (default: all accounts)");
-    const sinceParam = z.number().int().min(1).max(336).default(48).describe("Look-back window in hours (default 48)");
+    const sinceParam = z.number().int().min(1).max(LIMITS.maxSinceHours).default(48)
+      .describe(`Look-back window in hours (default 48, max ${LIMITS.maxSinceHours} = 30 days)`);
+    const TRUNCATION = `At most ${LIMITS.threadsPerAccount} threads per account. "truncated" lists accounts whose results are incomplete, with reason: result_limit (more matches than the cap — narrow the window), scan_limit (window too busy to inspect fully; older matches may be missing), time_budget (stopped to stay within the timeout) or partial_fetch (some threads could not be read).`;
 
     server.registerTool(
       "list_mail_accounts",
@@ -375,7 +378,7 @@ Copy title and summary_markdown exactly as returned by the Granola connector's g
       {
         title: "Get Pending Email Threads",
         description: `Threads where someone else wrote last and the account hasn't replied yet, across all of Laura's inboxes (read-only). Excludes newsletters and automated mail (List-Unsubscribe, no-reply senders, auto-submitted, calendar invites).
-Each thread: account, thread_id, subject, from, last_message_at, snippet, directly_addressed (account in To/Cc), message_count, gmail_link (opens in the right account). Accounts that fail are listed in "errors"; the others still return results. ${UNTRUSTED}`,
+Each thread: account, thread_id, subject, from, last_message_at, snippet, directly_addressed (account in To/Cc), message_count, gmail_link (opens in the right account). Accounts that fail are listed in "errors"; the others still return results. ${TRUNCATION} ${UNTRUSTED}`,
         inputSchema: { since_hours: sinceParam, accounts: accountsParam },
         annotations: { readOnlyHint: true },
       },
@@ -386,11 +389,27 @@ Each thread: account, thread_id, subject, from, last_message_at, snippet, direct
       "get_recently_replied",
       {
         title: "Get Recently Replied Threads",
-        description: `Threads where the account's own message is the latest one (Laura already replied), across all inboxes (read-only). Use to mark brief items as resolved. Same shape as get_pending_threads; "from" is the person she replied to. ${UNTRUSTED}`,
+        description: `Threads where the account's own message is the latest one (Laura already replied), across all inboxes (read-only). Use to mark brief items as resolved. Same shape as get_pending_threads; "from" is the person she replied to. ${TRUNCATION} ${UNTRUSTED}`,
         inputSchema: { since_hours: sinceParam, accounts: accountsParam },
         annotations: { readOnlyHint: true },
       },
       async ({ since_hours, accounts }) => mailResult(await getRecentlyReplied(since_hours, accounts)),
+    );
+
+    server.registerTool(
+      "search_threads",
+      {
+        title: "Search Email Threads",
+        description: `Search Laura's mail with Gmail search syntax across all inboxes (read-only): from:, to:, cc:, subject:, after:/before: (YYYY/MM/DD), newer_than:7d, has:attachment, label:, in:sent, "exact phrase", free text, OR, -exclude. Workspace accounts use the Gmail API search; the personal account uses IMAP X-GM-RAW (same syntax). Spam, trash and chats are excluded. Returns up to max_results threads in total, newest first, in the same shape as get_pending_threads ("from" is the latest sender). "truncated" lists accounts with more matches than returned and total_truncated is true when the overall list was cut — refine the query to see more. Accounts that fail are listed in "errors". ${UNTRUSTED}`,
+        inputSchema: {
+          query: z.string().min(1).max(500).describe('Gmail search query, e.g. from:ana@example.com subject:"propuesta" after:2026/11/01'),
+          accounts: accountsParam,
+          max_results: z.number().int().min(1).max(LIMITS.searchMax).default(LIMITS.searchDefault)
+            .describe(`Maximum threads returned in total (default ${LIMITS.searchDefault}, max ${LIMITS.searchMax})`),
+        },
+        annotations: { readOnlyHint: true },
+      },
+      async ({ query, accounts, max_results }) => mailResult(await searchMail(query, accounts, max_results)),
     );
 
     server.registerTool(
@@ -400,7 +419,7 @@ Each thread: account, thread_id, subject, from, last_message_at, snippet, direct
         description: `Full thread as plain text (quoted history trimmed, long messages truncated), to double-check whether something is still open. Read-only. ${UNTRUSTED}`,
         inputSchema: {
           account: z.string().email().describe("Account email the thread belongs to"),
-          thread_id: z.string().regex(/^[0-9a-fA-F]{6,24}$/).describe("thread_id from get_pending_threads / get_recently_replied"),
+          thread_id: z.string().regex(/^[0-9a-fA-F]{6,24}$/).describe("thread_id from get_pending_threads / get_recently_replied / search_threads"),
         },
         annotations: { readOnlyHint: true },
       },

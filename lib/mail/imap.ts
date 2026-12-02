@@ -1,8 +1,8 @@
-import { ImapFlow, type FetchMessageObject, type MessageAddressObject } from "imapflow";
+import { ImapFlow, type FetchMessageObject, type FetchQueryObject, type MessageAddressObject } from "imapflow";
 import { simpleParser } from "mailparser";
 import {
   cleanText, isAutomated, LIMITS, stripQuoted,
-  type Address, type MessageMeta, type ThreadMessage, type ThreadMeta,
+  type Address, type FetchOptions, type FetchResult, type MessageMeta, type ThreadMessage, type ThreadMeta, type TruncationReason,
 } from "./common";
 import { getAppPassword } from "./store";
 
@@ -104,72 +104,104 @@ function toMeta(account: string, m: FetchMessageObject): MessageMeta {
   };
 }
 
-// Short preview from the start of the plain-text body (IMAP has no Gmail snippet).
-async function snippetFor(client: ImapFlow, uid: number): Promise<string> {
-  const msg = await client.fetchOne(String(uid), { source: { maxLength: 16_384 } }, { uid: true });
-  if (!msg || !msg.source) return "";
-  const parsed = await simpleParser(msg.source);
-  return cleanText(stripQuoted(parsed.text ?? "").replace(/\s+/g, " "), LIMITS.snippetChars);
+// Short previews from the start of the plain-text body (IMAP has no Gmail snippet), one batched fetch.
+async function snippetsFor(client: ImapFlow, uids: number[]): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  if (!uids.length) return out;
+  const msgs = await client.fetchAll(uids, { uid: true, source: { maxLength: 16_384 } }, { uid: true });
+  for (const m of msgs) {
+    if (!m.source) continue;
+    const parsed = await simpleParser(m.source).catch(() => null);
+    out.set(m.uid, cleanText(stripQuoted(parsed?.text ?? "").replace(/\s+/g, " "), LIMITS.snippetChars));
+  }
+  return out;
 }
 
-// All messages active in the window, grouped into threads (oldest → newest per thread).
-// Messages are searched in All Mail; replies the account sent are found through the \Sent folder.
-async function windowThreads(
+const FETCH_FIELDS: FetchQueryObject = {
+  uid: true, envelope: true, internalDate: true, threadId: true, labels: true,
+  headers: ["list-unsubscribe", "auto-submitted", "precedence", "content-type"],
+};
+
+// Messages matching the search in All Mail, grouped into threads (oldest → newest per thread), newest
+// threads first. Scans newest-first in chunks and stops once want + 1 threads pass `select`.
+// With viaSent, only threads containing a message the account sent (found through \Sent) count.
+async function searchThreads(
   client: ImapFlow, boxes: { all: string; sent: string }, account: string, gmraw: string, viaSent: boolean,
-  select: (t: ThreadMeta) => boolean,
-): Promise<ThreadMeta[]> {
+  opts: FetchOptions,
+): Promise<FetchResult> {
   let threadIds: string[] | null = null;
+  let sentCut = false;
   if (viaSent) {
     const lock = await client.getMailboxLock(boxes.sent, { readOnly: true });
     try {
       const uids = (await client.search({ gmraw }, { uid: true })) || [];
       const recent = uids.slice(-LIMITS.candidatesPerAccount);
+      sentCut = recent.length < uids.length;
       const sent = recent.length ? await client.fetchAll(recent, { threadId: true }, { uid: true }) : [];
       threadIds = [...new Set(sent.map((m) => m.threadId).filter((t): t is string => !!t))];
     } finally {
       lock.release();
     }
-    if (!threadIds.length) return [];
+    if (!threadIds.length) return { threads: [] };
   }
 
   const lock = await client.getMailboxLock(boxes.all, { readOnly: true });
   try {
-    const uids = (await client.search({ gmraw }, { uid: true })) || [];
-    const recent = uids.slice(-LIMITS.imapMessagesScanned);
-    if (!recent.length) return [];
-    const fetched = await client.fetchAll(recent, {
-      uid: true, envelope: true, internalDate: true, threadId: true, labels: true,
-      headers: ["list-unsubscribe", "auto-submitted", "precedence", "content-type"],
-    }, { uid: true });
-
+    // viaSent: look the sent threads up directly by X-GM-THRID (whole thread, so the latest message
+    // is right) instead of scanning every message in the window.
+    let uids: number[];
+    if (threadIds) {
+      const found = new Set<number>();
+      for (let i = 0; i < threadIds.length; i += 50) {
+        const batch = threadIds.slice(i, i + 50);
+        const query = batch.length === 1 ? { threadId: batch[0] } : { or: batch.map((threadId) => ({ threadId })) };
+        for (const u of (await client.search(query, { uid: true })) || []) found.add(u);
+      }
+      uids = [...found].sort((a, b) => a - b);
+    } else {
+      uids = (await client.search({ gmraw }, { uid: true })) || [];
+    }
     const byThread = new Map<string, FetchMessageObject[]>();
-    for (const m of fetched) {
-      if (!m.threadId || (threadIds && !threadIds.includes(m.threadId))) continue;
-      byThread.set(m.threadId, [...(byThread.get(m.threadId) ?? []), m]);
-    }
-    const threads = [...byThread.entries()].map(([thrid, msgs]) => {
-      const sorted = msgs.sort((a, b) => new Date(a.internalDate ?? 0).getTime() - new Date(b.internalDate ?? 0).getTime());
-      return { threadId: toHex(thrid), raw: sorted, messages: sorted.map((m) => toMeta(account, m)) };
-    })
-      .sort((a, b) => b.messages.at(-1)!.date.getTime() - a.messages.at(-1)!.date.getTime())
-      .filter(select)
-      .slice(0, LIMITS.threadsPerAccount);
+    let scanned = 0;
+    let stop: TruncationReason | undefined;
+    let selected: { threadId: string; raw: FetchMessageObject[]; messages: MessageMeta[] }[] = [];
 
-    // Snippets only for the threads that will be returned (one small fetch each).
-    for (const t of threads) {
-      const last = t.messages.at(-1)!;
-      last.snippet = await snippetFor(client, t.raw.at(-1)!.uid).catch(() => "");
+    while (scanned < uids.length) {
+      if (scanned >= LIMITS.imapMessagesScanned) { stop = "scan_limit"; break; }
+      if (scanned && Date.now() > opts.deadline) { stop = "time_budget"; break; }
+      const end = uids.length - scanned;
+      const chunk = uids.slice(Math.max(0, end - LIMITS.imapChunk), end);
+      scanned += chunk.length;
+      for (const m of await client.fetchAll(chunk, FETCH_FIELDS, { uid: true })) {
+        if (!m.threadId) continue;
+        byThread.set(m.threadId, [...(byThread.get(m.threadId) ?? []), m]);
+      }
+      selected = [...byThread.entries()].map(([thrid, msgs]) => {
+        const sorted = [...msgs].sort((a, b) => new Date(a.internalDate ?? 0).getTime() - new Date(b.internalDate ?? 0).getTime());
+        return { threadId: toHex(thrid), raw: sorted, messages: sorted.map((m) => toMeta(account, m)) };
+      })
+        .sort((a, b) => b.messages.at(-1)!.date.getTime() - a.messages.at(-1)!.date.getTime())
+        .filter(opts.select);
+      if (selected.length > opts.want) { stop = "result_limit"; break; }
     }
-    return threads.map(({ threadId, messages }) => ({ threadId, messages }));
+    if (!stop && sentCut) stop = "scan_limit";
+
+    const threads = selected.slice(0, opts.want);
+    // Snippets only for the threads that will be returned, skipped if the budget is already spent.
+    if (Date.now() < opts.deadline) {
+      const snippets = await snippetsFor(client, threads.map((t) => t.raw.at(-1)!.uid)).catch(() => new Map<number, string>());
+      for (const t of threads) t.messages.at(-1)!.snippet = snippets.get(t.raw.at(-1)!.uid) ?? "";
+    }
+    return { threads: threads.map(({ threadId, messages }) => ({ threadId, messages })), truncated: stop };
   } finally {
     lock.release();
   }
 }
 
 export async function imapThreads(
-  account: string, gmraw: string, opts: { viaSent: boolean; select: (t: ThreadMeta) => boolean },
-): Promise<ThreadMeta[]> {
-  return withImap((client, boxes) => windowThreads(client, boxes, account, gmraw, opts.viaSent, opts.select));
+  account: string, gmraw: string, opts: FetchOptions & { viaSent: boolean },
+): Promise<FetchResult> {
+  return withImap((client, boxes) => searchThreads(client, boxes, account, gmraw, opts.viaSent, opts));
 }
 
 export async function imapThreadMessages(threadId: string): Promise<{ subject: string; messages: ThreadMessage[] } | null> {

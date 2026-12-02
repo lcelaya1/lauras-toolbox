@@ -79,14 +79,46 @@ export interface ThreadMessage {
 export interface AccountError { account: string; status: AccountStatus; message: string }
 
 export const LIMITS = {
-  threadsPerAccount: 25,        // results returned per account
-  candidatesPerAccount: 60,     // threads inspected per account before filtering
-  imapMessagesScanned: 500,
+  maxSinceHours: 24 * 30,       // longest look-back window the tools accept (30 days)
+  threadsPerAccount: 50,        // results returned per account; more matches → reported as truncated
+  searchDefault: 20,            // search_threads max_results default
+  searchMax: 50,                // search_threads max_results ceiling
+  gmailPageSize: 100,           // threads.list page size
+  gmailChunk: 16,               // thread metadata fetched between stop checks
+  gmailConcurrency: 5,          // parallel threads.get per account (Gmail throttles concurrent requests per user)
+  candidatesPerAccount: 250,    // threads inspected per account (≈12s at the Gmail quota pace) before giving up
+  imapChunk: 500,               // messages fetched per IMAP round, newest first
+  imapMessagesScanned: 2_000,   // messages inspected per IMAP search before giving up
   messageChars: 8_000,
   threadChars: 40_000,
   snippetChars: 200,
-  accountTimeoutMs: 20_000,
+  accountBudgetMs: 14_000,      // soft budget: stop paging and return what we have (flagged truncated)
+  accountTimeoutMs: 20_000,     // hard per-account timeout; the MCP route's maxDuration is 60s
 };
+
+// Why an account's results stopped early. Reported so the caller knows the list is not complete.
+export type TruncationReason =
+  | "result_limit"   // more matching threads than the per-account / max_results cap
+  | "scan_limit"     // the window holds more mail than we inspect; older matches may be missing
+  | "time_budget"    // stopped paging to stay inside the function timeout
+  | "partial_fetch"; // some threads could not be read (rate limit / transient error)
+
+export interface AccountTruncation { account: string; returned: number; reason: TruncationReason }
+
+export interface FetchResult { threads: ThreadMeta[]; truncated?: TruncationReason }
+
+export interface FetchOptions {
+  select: (t: ThreadMeta) => boolean;  // which threads count as results
+  want: number;                        // stop after want + 1 selected (the +1 detects truncation)
+  deadline: number;                    // epoch ms soft deadline
+}
+
+// Gmail search syntax (from:, to:, subject:, after:, before:, free text…), used as-is by the
+// Gmail API q= and by IMAP X-GM-RAW. Single line, no control characters.
+export function sanitizeSearchQuery(q: string): string {
+  // eslint-disable-next-line no-control-regex
+  return q.replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
+}
 
 export function gmailLink(account: string, threadId: string): string {
   return `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#all/${threadId}`;
@@ -204,6 +236,13 @@ export function summarizeReplied(account: string, t: ThreadMeta): ThreadSummary 
   // Show the person the account replied to (latest message from someone else), else the recipient.
   const other = [...msgs].reverse().find((m) => !m.fromAccount);
   return toSummary(account, t.threadId, msgs, last, other?.from ?? last.to[0] ?? last.from);
+}
+
+// Search result: any thread with a non-draft message; "from" is the latest sender.
+export function summarizeMatch(account: string, t: ThreadMeta): ThreadSummary | null {
+  const msgs = t.messages.filter((m) => !m.isDraft);
+  const last = msgs.at(-1);
+  return last ? toSummary(account, t.threadId, msgs, last) : null;
 }
 
 function toSummary(account: string, threadId: string, msgs: MessageMeta[], last: MessageMeta, from = last.from): ThreadSummary {

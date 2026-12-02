@@ -1,7 +1,7 @@
 import { convert } from "html-to-text";
 import {
   cleanText, isAutomated, LIMITS, mapLimit, parseAddressList, stripQuoted,
-  type Address, type MessageMeta, type ThreadMessage, type ThreadMeta,
+  type Address, type FetchOptions, type FetchResult, type MessageMeta, type ThreadMessage, type ThreadMeta, type TruncationReason,
 } from "./common";
 import { getRefreshToken, setAccountStatus } from "./store";
 
@@ -95,16 +95,50 @@ export async function accessTokenFor(account: string): Promise<string> {
 
 // ── Reading (GET requests only) ──────────────────────────────────────────
 
-async function gmailGet<T>(account: string, path: string, params: Record<string, string | string[]> = {}): Promise<T> {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Gmail allows ~250 quota units per user per second (threads.get and threads.list cost 10 each).
+// A per-account token bucket keeps each serverless instance under it so long windows don't get 403s.
+const QUOTA = { unitsPerSec: 150, burst: 200 };
+const buckets = new Map<string, { tokens: number; at: number }>();
+
+async function takeQuota(account: string, units: number): Promise<void> {
+  for (;;) {
+    const now = Date.now();
+    const b = buckets.get(account) ?? { tokens: QUOTA.burst, at: now };
+    b.tokens = Math.min(QUOTA.burst, b.tokens + ((now - b.at) / 1000) * QUOTA.unitsPerSec);
+    b.at = now;
+    buckets.set(account, b);
+    if (b.tokens >= units) { b.tokens -= units; return; }
+    await sleep(Math.ceil(((units - b.tokens) / QUOTA.unitsPerSec) * 1000));
+  }
+}
+
+// GET with retries on Gmail throttling (429, 403 rate-limit reasons) and 5xx, exponential backoff.
+// With a deadline, gives up instead of retrying past it, so callers can return partial results.
+async function gmailGet<T>(account: string, path: string, params: Record<string, string | string[]> = {}, deadline = Infinity): Promise<T> {
   const url = new URL(`${API}${path}`);
   for (const [k, v] of Object.entries(params)) for (const x of [v].flat()) url.searchParams.append(k, x);
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${await accessTokenFor(account)}` } });
-  if (res.status === 401) {
-    accessTokens.delete(account);
-    throw new ReconnectNeeded("Gmail rejected the access token — reconnect this account");
+  for (let attempt = 0; ; attempt++) {
+    await takeQuota(account, 10);
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${await accessTokenFor(account)}` } });
+    if (res.status === 401) {
+      accessTokens.delete(account);
+      throw new ReconnectNeeded("Gmail rejected the access token — reconnect this account");
+    }
+    if (res.ok) return res.json() as Promise<T>;
+    let reason = "";
+    if (res.status === 403) {
+      const j = await res.json().catch(() => ({})) as { error?: { errors?: { reason?: string }[] } };
+      reason = j.error?.errors?.[0]?.reason ?? "";
+    }
+    const retryable = res.status === 429 || res.status >= 500 || /rateLimitExceeded|userRateLimitExceeded|concurrent/i.test(reason);
+    const wait = 1000 * 2 ** attempt + Math.random() * 500;
+    if (!retryable || attempt >= 3 || Date.now() + wait > deadline) {
+      throw new Error(`Gmail API ${res.status}${reason ? ` (${reason})` : ""} on ${path.replace(/\/threads\/.+/, "/threads/…")}`);
+    }
+    await sleep(wait);
   }
-  if (!res.ok) throw new Error(`Gmail API ${res.status} on ${path}`);
-  return res.json() as Promise<T>;
 }
 
 interface GmailHeader { name: string; value: string }
@@ -137,18 +171,73 @@ function toMeta(account: string, m: GmailMessage): MessageMeta {
   };
 }
 
-export async function gmailThreads(account: string, query: string): Promise<ThreadMeta[]> {
-  const list = await gmailGet<{ threads?: { id: string }[] }>(account, "/threads", {
-    q: query, maxResults: String(LIMITS.candidatesPerAccount),
-  });
-  const ids = (list.threads ?? []).map((t) => t.id);
-  return mapLimit(ids, 10, async (id) => {
-    const t = await gmailGet<{ id: string; messages?: GmailMessage[] }>(account, `/threads/${id}`, {
-      format: "metadata", metadataHeaders: META_HEADERS,
-    });
-    const messages = (t.messages ?? []).map((m) => toMeta(account, m)).sort((a, b) => a.date.getTime() - b.date.getTime());
-    return { threadId: t.id, messages };
-  });
+// Thread metadata cached per instance, keyed by Gmail's historyId (changes whenever the thread does),
+// so pending → replied → search calls in a row don't pay the quota twice for the same thread.
+const metaCache = new Map<string, { historyId: string; meta: ThreadMeta }>();
+const META_CACHE_MAX = 3_000;
+
+async function threadMeta(account: string, id: string, historyId: string | undefined, deadline: number): Promise<ThreadMeta> {
+  const key = `${account}:${id}`;
+  const hit = metaCache.get(key);
+  if (hit && historyId && hit.historyId === historyId) return hit.meta;
+  const t = await gmailGet<{ id: string; historyId?: string; messages?: GmailMessage[] }>(account, `/threads/${id}`, {
+    format: "metadata", metadataHeaders: META_HEADERS,
+  }, deadline);
+  const messages = (t.messages ?? []).map((m) => toMeta(account, m)).sort((a, b) => a.date.getTime() - b.date.getTime());
+  const meta = { threadId: t.id, messages };
+  if (t.historyId) {
+    metaCache.delete(key);
+    metaCache.set(key, { historyId: t.historyId, meta });
+    if (metaCache.size > META_CACHE_MAX) metaCache.delete(metaCache.keys().next().value!);
+  }
+  return meta;
+}
+
+// Pages through threads.list (newest activity first), reading metadata in small chunks and stopping
+// as soon as want + 1 threads pass `select`, the candidate cap is reached, or the soft deadline passes.
+export async function gmailThreads(account: string, query: string, opts: FetchOptions): Promise<FetchResult> {
+  const selected: ThreadMeta[] = [];
+  const hardStop = opts.deadline + 4_000;   // retries stop here; the per-account hard timeout is later
+  let inspected = 0;
+  let failed = 0;
+  let pageToken: string | undefined;
+  let stop: TruncationReason | undefined;
+
+  pages: do {
+    let list: { threads?: { id: string; historyId?: string }[]; nextPageToken?: string };
+    try {
+      list = await gmailGet(account, "/threads", {
+        q: query,
+        maxResults: String(Math.min(LIMITS.gmailPageSize, LIMITS.candidatesPerAccount - inspected)),
+        ...(pageToken ? { pageToken } : {}),
+      }, inspected ? hardStop : Infinity);
+    } catch (e) {
+      if (!inspected) throw e;                // first page failed: report the account as an error
+      stop = "partial_fetch";
+      break;
+    }
+    const items = list.threads ?? [];
+    pageToken = list.nextPageToken;
+
+    for (let i = 0; i < items.length; i += LIMITS.gmailChunk) {
+      if (Date.now() > opts.deadline) { stop = "time_budget"; break pages; }
+      const chunk = items.slice(i, i + LIMITS.gmailChunk);
+      const metas = await mapLimit(chunk, LIMITS.gmailConcurrency, (t) => threadMeta(account, t.id, t.historyId, hardStop).catch((e) => {
+        if (e instanceof ReconnectNeeded) throw e;
+        failed++;
+        return null;
+      }));
+      inspected += chunk.length;
+      for (const t of metas) if (t && opts.select(t)) selected.push(t);
+      if (selected.length > opts.want) { stop = "result_limit"; break pages; }
+    }
+    if (pageToken && inspected >= LIMITS.candidatesPerAccount) { stop = "scan_limit"; break; }
+    if (pageToken && Date.now() > opts.deadline) { stop = "time_budget"; break; }
+  } while (pageToken);
+
+  if (failed && failed === inspected) throw new Error(`Gmail API: none of ${failed} threads could be read (throttled or failing)`);
+  if (failed && stop !== "result_limit") stop = "partial_fetch";
+  return { threads: selected.slice(0, opts.want), truncated: stop };
 }
 
 function decodeBody(data?: string): string {
