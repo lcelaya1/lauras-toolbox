@@ -6,7 +6,7 @@ import { CalendarOff, CATEGORY, DayOrWeek, Empty, Heading, More, post, Row } fro
 import Steps from "@/components/Steps";
 import type { WeekCalendar, WeekEvent } from "@/lib/calendar";
 import type { TaskView } from "@/lib/meetings-tasks";
-import { addDays, columns, mondayOf, weekHeadline } from "@/lib/week";
+import { addDays, columns, mondayOf } from "@/lib/week";
 
 const SHOWN = 8;  // undated tasks before linking to the full page
 const HOUR = 44;  // pixels
@@ -86,21 +86,22 @@ export default function WeekPage() {
   }
 
   const calendar = week && week.monday === monday ? week.data : null;
-  const ok = calendar?.status === "ok";
   const timed = calendar?.events.filter((e) => !e.all_day && e.day < 5) ?? [];
   const weekend = calendar?.events.filter((e) => e.day >= 5) ?? [];
   const freeDays = monday && today && timed.length
     ? DAYS.slice(0, 5).filter((_, i) => addDays(monday, i) >= today && !timed.some((e) => e.day === i)) : [];
   const undated = (tasks ?? []).filter((t) => !t.due_date).sort((a, b) => b.age_days - a.age_days);
+  const due = monday ? (tasks ?? []).filter((t) => t.due_date && t.due_date >= monday && t.due_date <= addDays(monday, 6))
+    .sort((a, b) => a.due_date!.localeCompare(b.due_date!)) : [];
+  const weekday = (date: string) => (date === today ? "Hoy" : DAYS[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]);
   const thisWeek = today && mondayOf(today);
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 md:px-10 md:py-11">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
         <div className="min-w-0 flex-[1_1_26rem]">
-          <p className="mb-1.5 min-h-6 text-[15px] text-gray-600">{monday && range(monday)}</p>
           <h1 className="min-h-[1.12em] text-balance font-serif text-[30px] leading-[1.12] tracking-tight text-gray-900 md:text-[40px]">
-            {ok ? weekHeadline(timed) : calendar ? "Tu semana" : ""}
+            {monday && range(monday)}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -137,6 +138,15 @@ export default function WeekPage() {
         </section>
 
         <section className="min-w-0">
+          <Heading title={monday === thisWeek ? "Vence esta semana" : "Vence estos días"} />
+          <div className="mb-8">
+            {tasks === null ? <Empty>{failed ? "No se ha podido cargar." : "Cargando…"}</Empty>
+              : due.length === 0 ? <Empty>Nada con fecha para estos días.</Empty>
+              : due.map((t) => (
+                <Row key={t.task_id} t={t} done={checked.has(t.task_id)} onToggle={toggle} late={!!today && t.due_date! < today}
+                  meta={weekday(t.due_date!).replace(/^./, (c) => c.toUpperCase())} />
+              ))}
+          </div>
           <Heading title="Sin fecha todavía" />
           {tasks === null ? <Empty>{failed ? "No se ha podido cargar." : "Cargando…"}</Empty>
             : undated.length === 0 ? <Empty>Todas tus tareas tienen fecha.</Empty>

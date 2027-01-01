@@ -62,7 +62,7 @@ export default function TodayPage() {
       setNow(Date.now());
       loadTasks();
       loadCalendar();
-      // Reading six inboxes is slow: at most every ten minutes.
+      // Reading every inbox is slow: at most every ten minutes.
       if (Date.now() - mailAt > 600_000) { mailAt = Date.now(); loadMail(); }
     };
     load();
@@ -222,7 +222,7 @@ function MailList({ mail, now }: { mail: Mail | "error" | null; now: number | nu
           Ver los {mail.threads.length}
         </button>
       )}
-      {mail.failed.length > 0 && <More href="/mail">No he podido leer {mail.failed.join(", ")}</More>}
+      {mail.failed.length > 0 && <More href="/mail/cuentas">No he podido leer {mail.failed.join(", ")}</More>}
     </>
   );
 }

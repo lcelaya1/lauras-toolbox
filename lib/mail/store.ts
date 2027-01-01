@@ -17,7 +17,7 @@ function db(): Client {
   return client;
 }
 
-async function init(): Promise<Client> {
+export async function init(): Promise<Client> {
   ready ??= db().execute(`
     CREATE TABLE IF NOT EXISTS mail_accounts (
       email TEXT PRIMARY KEY,

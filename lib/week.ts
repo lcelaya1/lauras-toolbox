@@ -27,17 +27,3 @@ export function columns(events: WeekEvent[]): { e: WeekEvent; column: number; of
   close();
   return out;
 }
-
-const NUMBERS = ["cero", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"];
-const NOON = 14 * 60; // mornings end at two
-
-/** One sentence about the timed events from Monday to Friday. */
-export function weekHeadline(events: WeekEvent[]): string {
-  const n = events.length;
-  if (!n) return "Ninguna reunión de lunes a viernes";
-  const meetings = n === 1 ? "Una reunión" : `${(NUMBERS[n] ?? String(n)).replace(/^./, (c) => c.toUpperCase())} reuniones`;
-  if (events.every((e) => e.from >= NOON)) return `${meetings} y las mañanas libres`;
-  if (events.every((e) => e.to <= NOON)) return `${meetings} y las tardes libres`;
-  const free = 5 - new Set(events.map((e) => e.day)).size;
-  return free === 0 ? `${meetings}, repartidas en los cinco días` : `${meetings} y ${free === 1 ? "un día" : `${NUMBERS[free]} días`} sin ninguna`;
-}

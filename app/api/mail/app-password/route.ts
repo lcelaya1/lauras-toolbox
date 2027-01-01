@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { personalAccount } from "@/lib/mail/common";
+import { personalAccount } from "@/lib/mail/accounts";
 import { ImapAuthError, imapCheck, normalizeAppPassword } from "@/lib/mail/imap";
 import { saveAppPassword } from "@/lib/mail/store";
 

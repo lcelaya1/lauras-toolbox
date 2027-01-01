@@ -1,11 +1,13 @@
 import {
-  allAccounts, LIMITS, PENDING_EXTRA, sanitizeSearchQuery, summarizeMatch, summarizePending, summarizeReplied,
+  LIMITS, PENDING_EXTRA, sanitizeSearchQuery, summarizeMatch, summarizePending, summarizeReplied,
   windowQuery, withTimeout,
   type AccountError, type AccountStatus, type AccountTruncation, type FetchResult, type MailAccount,
   type ThreadMessage, type ThreadMeta, type ThreadSummary, type TruncationReason,
 } from "./common";
-import { accessTokenFor, gmailThreadMessages, gmailThreads, ReconnectNeeded } from "./google";
-import { ImapAuthError, imapCheck, imapThreadMessages, imapThreads } from "./imap";
+import { allAccounts, findAccount } from "./accounts";
+import { accessTokenFor, gmailInboxTotal, gmailThreadMessages, gmailThreads, ReconnectNeeded } from "./google";
+import { ImapAuthError, imapCheck, imapInboxTotal, imapThreadMessages, imapThreads } from "./imap";
+import { bySender, importance, isInvite, type Inbox } from "./inbox";
 import { listStoredAccounts } from "./store";
 
 // Read-only mail access across all accounts. Accounts run in parallel with a per-account
@@ -15,6 +17,8 @@ export interface AccountInfo {
   email: string;
   label: string;
   kind: MailAccount["kind"];
+  group: MailAccount["group"];
+  removable: boolean;
   status: AccountStatus;
   detail: string | null;
   connected_at: string | null;
@@ -33,9 +37,9 @@ function describe(e: unknown): { status: AccountStatus; message: string } {
 // Live status: refreshes each OAuth token and logs in to IMAP (in parallel, ~1–2s total).
 export async function listAccounts(): Promise<AccountInfo[]> {
   const stored = await listStoredAccounts();
-  return Promise.all(allAccounts().map(async (a): Promise<AccountInfo> => {
+  return Promise.all((await allAccounts()).map(async (a): Promise<AccountInfo> => {
     const row = stored.get(a.email);
-    const base = { email: a.email, label: a.label, kind: a.kind, connected_at: row?.connectedAt ?? null };
+    const base = { email: a.email, label: a.label, kind: a.kind, group: a.group, removable: !!a.removable, connected_at: row?.connectedAt ?? null };
     if (a.kind === "oauth" && !row?.hasToken) return { ...base, status: "not_connected", detail: null };
     try {
       await withTimeout<unknown>(a.kind === "oauth" ? accessTokenFor(a.email) : imapCheck(), 10_000, a.email);
@@ -47,8 +51,8 @@ export async function listAccounts(): Promise<AccountInfo[]> {
   }));
 }
 
-function selectAccounts(requested?: string[]): { accounts: MailAccount[]; unknown: string[] } {
-  const all = allAccounts();
+async function selectAccounts(requested?: string[]): Promise<{ accounts: MailAccount[]; unknown: string[] }> {
+  const all = await allAccounts();
   if (!requested?.length) return { accounts: all, unknown: [] };
   const wanted = requested.map((e) => e.trim().toLowerCase());
   return {
@@ -63,14 +67,15 @@ async function acrossAccounts(
   requested: string[] | undefined,
   run: AccountRun,
 ): Promise<{ threads: ThreadSummary[]; truncated: AccountTruncation[]; errors: AccountError[] }> {
-  const { accounts, unknown } = selectAccounts(requested);
+  const { accounts, unknown } = await selectAccounts(requested);
   const stored = await listStoredAccounts();
   const errors: AccountError[] = unknown.map((account) => ({ account, status: "error", message: "Unknown account" }));
   const truncated: AccountTruncation[] = [];
 
   const results = await Promise.all(accounts.map(async (a) => {
     if (a.kind === "oauth" && !stored.get(a.email)?.hasToken) {
-      errors.push({ account: a.email, status: "not_connected", message: "Not connected yet — connect it on the Toolbox mail page" });
+      // An account Laura hasn't connected yet is only news when it's asked for by name.
+      if (requested?.length || !a.removable) errors.push({ account: a.email, status: "not_connected", message: "Not connected yet — connect it on the Toolbox mail page" });
       return [];
     }
     try {
@@ -147,7 +152,7 @@ export async function searchMail(query: string, accounts?: string[], maxResults?
 export async function getThread(account: string, threadId: string): Promise<
   { account: string; thread_id: string; subject: string; messages: ThreadMessage[]; truncated: boolean } | { error: AccountError }
 > {
-  const a = allAccounts().find((x) => x.email === account.trim().toLowerCase());
+  const a = await findAccount(account);
   if (!a) return { error: { account, status: "error", message: "Unknown account" } };
   try {
     const t = await withTimeout(
@@ -168,4 +173,50 @@ export async function getThread(account: string, threadId: string): Promise<
     const { status, message } = describe(e);
     return { error: { account: a.email, status, message } };
   }
+}
+
+// ── "Correos" page ───────────────────────────────────────────────────────
+
+/** The mailboxes, without checking each connection against Google. */
+export async function listTrays(): Promise<{ email: string; label: string; group: MailAccount["group"]; connected: boolean }[]> {
+  const [accounts, stored] = await Promise.all([allAccounts(), listStoredAccounts()]);
+  return accounts.map((a) => ({ email: a.email, label: a.label, group: a.group, connected: a.kind === "imap" || !!stored.get(a.email)?.hasToken }));
+}
+
+const INBOX_HOURS = 24 * 30;
+const INBOX_WANT = LIMITS.candidatesPerAccount;
+
+/** One mailbox: who is waiting for an answer, by importance, and the automatic mail that could go. */
+export async function readInbox(a: MailAccount): Promise<Inbox> {
+  const imap = a.kind === "imap";
+  const deadline = Date.now() + LIMITS.accountBudgetMs;
+  const inInbox = (t: ThreadMeta) => t.messages.some((m) => m.inInbox);
+  const isWaiting = (t: ThreadMeta) => summarizePending(a.email, t) !== null;
+  const read = (query: string, select: (t: ThreadMeta) => boolean, snippet: (t: ThreadMeta) => boolean) => {
+    const opts = { select, snippet, want: INBOX_WANT, deadline };
+    return imap ? imapThreads(a.email, query, { ...opts, viaSent: false }) : gmailThreads(a.email, query, opts);
+  };
+  const since = `after:${Math.floor(Date.now() / 1000) - INBOX_HOURS * 3600} -in:chats in:inbox`;
+  const none = () => false;
+  // Gmail's API returns whole threads; over IMAP the search must include the replies outside the inbox.
+  const [main, promos, invites, total] = await withTimeout(Promise.all([
+    read(windowQuery(INBOX_HOURS, imap ? PENDING_EXTRA : `in:inbox ${PENDING_EXTRA}`), inInbox, isWaiting),
+    read(`${since} {category:promotions category:social from:calendar-notification@google.com}`, inInbox, none),
+    read(`${since} filename:ics`, isInvite, none),
+    imap ? imapInboxTotal() : gmailInboxTotal(a.email),
+  ]), LIMITS.accountTimeoutMs + 5_000, a.email);
+
+  const waiting = main.threads.flatMap((t) => {
+    const s = summarizePending(a.email, t);
+    return s ? [{
+      id: `${a.email}:${s.thread_id}`, account: a.email, from: s.from.name || s.from.email, subject: s.subject,
+      snippet: s.snippet, at: s.last_message_at, link: s.gmail_link, score: importance(a, t, s),
+    }] : [];
+  }).sort((x, y) => y.score - x.score || x.at.localeCompare(y.at));
+  const automatic = main.threads.filter((t) => t.messages.filter((m) => !m.isDraft).at(-1)?.automated);
+  return {
+    account: a.email, total, waiting,
+    clean: bySender(a.email, [...promos.threads, ...automatic], invites.threads),
+    partial: !!(main.truncated || promos.truncated || invites.truncated),
+  };
 }

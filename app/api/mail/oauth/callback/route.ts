@@ -2,13 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { issuer } from "@/lib/auth/config";
 import { safeEqual } from "@/lib/auth/crypto";
 import { clearCookie, COOKIE, readSignedCookie } from "@/lib/auth/session";
-import { isWorkspaceAccount } from "@/lib/mail/common";
+import { findAccount } from "@/lib/mail/accounts";
 import { exchangeGmailCode, gmailProfileEmail, GMAIL_SCOPE } from "@/lib/mail/google";
 import { saveRefreshToken } from "@/lib/mail/store";
 import type { MailOauthState } from "../start/route";
 
 function back(req: NextRequest, params: Record<string, string>) {
-  const res = NextResponse.redirect(new URL(`/mail?${new URLSearchParams(params)}`, req.nextUrl));
+  const res = NextResponse.redirect(new URL(`/mail/cuentas?${new URLSearchParams(params)}`, req.nextUrl));
   clearCookie(res, COOKIE.mailOauth);
   return res;
 }
@@ -23,14 +23,14 @@ export async function GET(req: NextRequest) {
 
   try {
     const tokens = await exchangeGmailCode({
-      code, redirectUri: `${issuer(req)}/api/mail/oauth/callback`, codeVerifier: pending.verifier,
+      account: pending.account, code, redirectUri: `${issuer(req)}/api/mail/oauth/callback`, codeVerifier: pending.verifier,
     });
     const scopes = tokens.scope.split(" ").filter(Boolean);
     if (!scopes.includes(GMAIL_SCOPE)) return back(req, { error: "scope_missing", account: pending.account });
 
     // The authorized mailbox must be exactly the account that was clicked, and on the allowlist.
     const email = await gmailProfileEmail(tokens.accessToken);
-    if (email !== pending.account || !isWorkspaceAccount(email)) {
+    if (email !== pending.account || !(await findAccount(email))) {
       return back(req, { error: "wrong_account", account: pending.account, got: email });
     }
     if (!tokens.refreshToken) return back(req, { error: "no_refresh_token", account: email });

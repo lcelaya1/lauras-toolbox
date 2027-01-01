@@ -3,6 +3,7 @@ import {
   cleanText, isAutomated, LIMITS, mapLimit, parseAddressList, stripQuoted,
   type Address, type FetchOptions, type FetchResult, type MessageMeta, type ThreadMessage, type ThreadMeta, type TruncationReason,
 } from "./common";
+import { isWorkspaceAccount } from "./accounts";
 import { getRefreshToken, setAccountStatus } from "./store";
 
 // Gmail API (read-only scope) for the Workspace accounts. Uses the Internal project's OAuth client.
@@ -15,12 +16,16 @@ const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
 
-function credentials() {
-  const id = process.env.GOOGLE_CLIENT_ID;
-  const secret = process.env.GOOGLE_CLIENT_SECRET;
-  if (!id || !secret) throw new Error("GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set");
+// The Teamlabs client is Internal, so it only admits @teamlabs.es; other Gmail accounts have their own.
+function credentials(account: string) {
+  const own = isWorkspaceAccount(account);
+  const id = own ? process.env.GOOGLE_CLIENT_ID : process.env.GMAIL_PERSONAL_CLIENT_ID;
+  const secret = own ? process.env.GOOGLE_CLIENT_SECRET : process.env.GMAIL_PERSONAL_CLIENT_SECRET;
+  if (!id || !secret) throw new Error(`OAuth client for ${own ? "Teamlabs" : "personal"} accounts not set`);
   return { id, secret };
 }
+
+export const personalClientReady = () => !!(process.env.GMAIL_PERSONAL_CLIENT_ID && process.env.GMAIL_PERSONAL_CLIENT_SECRET);
 
 export class ReconnectNeeded extends Error {}
 
@@ -29,7 +34,7 @@ export class ReconnectNeeded extends Error {}
 export function gmailAuthUrl(p: { redirectUri: string; state: string; codeChallenge: string; loginHint: string }): string {
   const url = new URL(AUTH_URL);
   url.search = new URLSearchParams({
-    client_id: credentials().id,
+    client_id: credentials(p.loginHint).id,
     redirect_uri: p.redirectUri,
     response_type: "code",
     scope: p.loginHint === CALENDAR_ACCOUNT ? `${GMAIL_SCOPE} ${CALENDAR_SCOPE}` : GMAIL_SCOPE,
@@ -43,10 +48,10 @@ export function gmailAuthUrl(p: { redirectUri: string; state: string; codeChalle
   return url.toString();
 }
 
-export async function exchangeGmailCode(p: { code: string; redirectUri: string; codeVerifier: string }): Promise<{
+export async function exchangeGmailCode(p: { account: string; code: string; redirectUri: string; codeVerifier: string }): Promise<{
   accessToken: string; refreshToken: string | null; scope: string;
 }> {
-  const { id, secret } = credentials();
+  const { id, secret } = credentials(p.account);
   const res = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -80,7 +85,7 @@ export async function accessTokenFor(account: string): Promise<string> {
 
   const refreshToken = await getRefreshToken(account);
   if (!refreshToken) throw new ReconnectNeeded("Not connected");
-  const { id, secret } = credentials();
+  const { id, secret } = credentials(account);
   const res = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -244,6 +249,11 @@ export async function gmailThreads(account: string, query: string, opts: FetchOp
   if (failed && failed === inspected) throw new Error(`Gmail API: none of ${failed} threads could be read (throttled or failing)`);
   if (failed && stop !== "result_limit") stop = "partial_fetch";
   return { threads: selected.slice(0, opts.want), truncated: stop };
+}
+
+/** Conversations in the inbox, all of them. */
+export async function gmailInboxTotal(account: string): Promise<number> {
+  return (await gmailGet<{ threadsTotal?: number }>(account, "/labels/INBOX")).threadsTotal ?? 0;
 }
 
 function decodeBody(data?: string): string {

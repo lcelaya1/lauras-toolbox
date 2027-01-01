@@ -189,7 +189,7 @@ async function searchThreads(
     const threads = selected.slice(0, opts.want);
     // Snippets only for the threads that will be returned, skipped if the budget is already spent.
     if (Date.now() < opts.deadline) {
-      const snippets = await snippetsFor(client, threads.map((t) => t.raw.at(-1)!.uid)).catch(() => new Map<number, string>());
+      const snippets = await snippetsFor(client, threads.filter(opts.snippet ?? (() => true)).map((t) => t.raw.at(-1)!.uid)).catch(() => new Map<number, string>());
       for (const t of threads) t.messages.at(-1)!.snippet = snippets.get(t.raw.at(-1)!.uid) ?? "";
     }
     return { threads: threads.map(({ threadId, messages }) => ({ threadId, messages })), truncated: stop };
@@ -202,6 +202,11 @@ export async function imapThreads(
   account: string, gmraw: string, opts: FetchOptions & { viaSent: boolean },
 ): Promise<FetchResult> {
   return withImap((client, boxes) => searchThreads(client, boxes, account, gmraw, opts.viaSent, opts));
+}
+
+/** Messages in the inbox, all of them. */
+export async function imapInboxTotal(): Promise<number> {
+  return withImap(async (client) => ((await client.status("INBOX", { messages: true })) || {}).messages ?? 0);
 }
 
 export async function imapThreadMessages(threadId: string): Promise<{ subject: string; messages: ThreadMessage[] } | null> {

@@ -34,13 +34,16 @@ export async function validStepsKey(key: unknown): Promise<boolean> {
 }
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const ENGLISH: Record<string, string> = { jan: "ene", apr: "abr", aug: "ago", dec: "dic" };
 
-// Shortcuts writes dates as the iPhone does ("31 dic 2026, 0:00", "31/12/26") or in ISO 8601.
+// Shortcuts writes dates as the iPhone does ("31 dic 2026, 0:00", "Dec 31, 2026 at 12:00 AM", "31/12/26") or in ISO 8601.
 function parseDay(s: string): string | null {
   const iso = s.match(/^\s*(\d{4})-(\d{2})-(\d{2})/);
   const words = s.toLowerCase().match(/(\d{1,2})\s+(?:de\s+)?([a-z]{3})[a-z]*\.?\s+(?:de\s+)?(\d{4})/);
+  const us = s.toLowerCase().match(/([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/);
+  const month = (m: string) => MONTHS.indexOf(ENGLISH[m] ?? m) + 1;
   const bars = s.match(/^\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-  const [y, m, d] = iso ? [iso[1], iso[2], iso[3]] : words ? [words[3], MONTHS.indexOf(words[2]) + 1, words[1]]
+  const [y, m, d] = iso ? [iso[1], iso[2], iso[3]] : words ? [words[3], month(words[2]), words[1]] : us ? [us[3], month(us[1]), us[2]]
     : bars ? [bars[3].length === 2 ? `20${bars[3]}` : bars[3], bars[2], bars[1]] : [0, 0, 0];
   const day = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
   const time = Date.parse(`${day}T00:00:00Z`);

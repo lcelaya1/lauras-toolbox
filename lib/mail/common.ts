@@ -8,28 +8,9 @@ export interface MailAccount {
   email: string;
   kind: AccountKind;
   label: string;
-}
-
-export const WORKSPACE_ACCOUNTS: MailAccount[] = [
-  { email: "laura.celaya@teamlabs.es", kind: "oauth", label: "Laura (Teamlabs)" },
-  { email: "copsup@teamlabs.es", kind: "oauth", label: "COP / SUP" },
-  { email: "techinbiz@teamlabs.es", kind: "oauth", label: "Tech in Biz" },
-  { email: "futuregame@teamlabs.es", kind: "oauth", label: "Future Game" },
-  { email: "operaciones@teamlabs.es", kind: "oauth", label: "Operaciones" },
-];
-
-export function personalAccount(): MailAccount | null {
-  const email = process.env.GMAIL_PERSONAL_ADDRESS?.trim().toLowerCase();
-  return email ? { email, kind: "imap", label: "Personal" } : null;
-}
-
-export function allAccounts(): MailAccount[] {
-  const personal = personalAccount();
-  return personal ? [...WORKSPACE_ACCOUNTS, personal] : WORKSPACE_ACCOUNTS;
-}
-
-export function isWorkspaceAccount(email: string): boolean {
-  return WORKSPACE_ACCOUNTS.some((a) => a.email === email.trim().toLowerCase());
+  group: "work" | "mine";
+  program?: boolean;     // a programme's shared mailbox
+  removable?: boolean;   // added by Laura on the accounts page
 }
 
 export interface Address { name: string; email: string }
@@ -111,6 +92,7 @@ export interface FetchOptions {
   select: (t: ThreadMeta) => boolean;  // which threads count as results
   want: number;                        // stop after want + 1 selected (the +1 detects truncation)
   deadline: number;                    // epoch ms soft deadline
+  snippet?: (t: ThreadMeta) => boolean; // IMAP: only these threads get a preview (default: all)
 }
 
 // Gmail search syntax (from:, to:, subject:, after:, before:, free text…), used as-is by the
