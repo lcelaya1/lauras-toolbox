@@ -22,9 +22,9 @@ export default function Steps() {
   const when = last.day === days.at(-1)!.day ? "Ayer" : `El ${weekday(last.day, { weekday: "long" })}`;
 
   return (
-    <section className="mt-10 flex flex-wrap items-end gap-x-14 gap-y-5 rounded-2xl bg-indigo-50 px-6 py-5">
+    <section className="mt-7 flex flex-wrap items-end gap-x-14 gap-y-5 rounded-2xl bg-indigo-50 px-6 py-5">
       <div className="flex-[1_1_15rem]">
-        <h2 className="mb-2.5 font-serif text-[22px] leading-tight text-gray-900">Tus pasos</h2>
+        <h2 className="mb-2.5 font-serif text-[22px] leading-tight text-gray-900">Tu semana</h2>
         <p className="font-serif text-[38px] leading-[1.1] text-gray-900">{number(last.steps)}</p>
         <p className="mt-1 text-sm text-gray-600">{when}.{known.length > 1 && ` La media de la semana es ${number(average)}.`}</p>
       </div>

@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import Icon, { type IconName } from "./Icons";
 
 // The two blocks of work have a colour dot instead of an icon; "short" is for the phone bar.
-const tools: { href: string; label: string; short?: string; icon?: IconName; dot?: string }[] = [
+interface Tool { href: string; label: string; short?: string; icon?: IconName; dot?: string }
+
+const WORK: Tool[] = [
   { href: "/", label: "Hoy", icon: "sun" },
   { href: "/cuarto", label: "4º", dot: "#d9b93a" },
   { href: "/incubacion", label: "Incubación y aceleración", short: "I&A", dot: "#6fa3cc" },
@@ -15,7 +17,20 @@ const tools: { href: string; label: string; short?: string; icon?: IconName; dot
   { href: "/mail", label: "Correos", icon: "mail" },
 ];
 
-function Mark({ t, className }: { t: (typeof tools)[number]; className: string }) {
+const PERSONAL: Tool[] = [
+  { href: "/habitos", label: "Hábitos", icon: "squares" },
+  { href: "/pasos", label: "Pasos", icon: "steps" },
+];
+
+function WorkOrPersonal({ personal, className }: { personal: boolean; className: string }) {
+  const option = (href: string, label: string, on: boolean) => (
+    <Link href={href} aria-current={on ? "true" : undefined}
+      className={`flex min-h-9 flex-1 items-center justify-center rounded-full px-4 text-sm ${on ? "bg-white font-medium text-gray-900" : "text-gray-700 hover:text-gray-900"}`}>{label}</Link>
+  );
+  return <div className={`flex gap-1 rounded-full bg-white/45 p-1 ${className}`}>{option("/", "Trabajo", !personal)}{option("/habitos", "Personal", personal)}</div>;
+}
+
+function Mark({ t, className }: { t: Tool; className: string }) {
   if (t.icon) return <Icon name={t.icon} className={`h-5 w-5 shrink-0 ${className}`} />;
   return (
     <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center">
@@ -28,12 +43,17 @@ export default function Sidebar() {
   const path = usePathname();
   const isActive = (href: string) => path === href || (href === "/" && path === "/semana") || (href !== "/" && path.startsWith(href + "/"));
 
+  const personal = PERSONAL.some((t) => isActive(t.href));
+  const tools = personal ? PERSONAL : WORK;
+
   return (
     <>
-      <aside className="hidden md:flex w-60 shrink-0 flex-col px-3 pb-4 pt-6">
-        <Link href="/" className="mb-8 px-3 font-serif text-[22px] leading-none tracking-tight text-gray-900">
+      <aside data-mode={personal ? "personal" : "work"} className="hidden md:flex w-60 shrink-0 flex-col px-3 pb-4 pt-6">
+        <Link href="/" className="mb-5 px-3 font-serif text-[22px] leading-none tracking-tight text-gray-900">
           Laura&apos;s Toolbox
         </Link>
+
+        <WorkOrPersonal personal={personal} className="mx-1 mb-5" />
 
         <nav className="flex flex-1 flex-col gap-1">
           {tools.map((t) => {
@@ -57,7 +77,8 @@ export default function Sidebar() {
         </div>
       </aside>
 
-      {/* Phone: the same sections as a bar at the bottom */}
+      {/* Phone: the switch at the top, and the same sections as a bar at the bottom */}
+      <div className="px-3 py-2 md:hidden"><WorkOrPersonal personal={personal} className="mx-auto max-w-xs" /></div>
       <nav className="order-last flex shrink-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden">
         {tools.map((t) => {
           const active = isActive(t.href);

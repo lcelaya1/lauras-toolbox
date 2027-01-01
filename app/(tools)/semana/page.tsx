@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Icon from "@/components/Icons";
 import { CalendarOff, CATEGORY, DayOrWeek, Empty, Heading, More, post, Row } from "@/components/Lists";
-import Steps from "@/components/Steps";
 import type { WeekCalendar, WeekEvent } from "@/lib/calendar";
 import type { TaskView } from "@/lib/meetings-tasks";
 import { KINDS, kindStyle } from "@/lib/event-kinds";
@@ -151,7 +150,6 @@ export default function WeekPage() {
         </section>
         </div>
       </div>
-      <Steps />
     </div>
   );
 }

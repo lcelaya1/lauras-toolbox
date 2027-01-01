@@ -5,7 +5,7 @@ import Steps from "@/components/Steps";
 
 const ADDRESS = "https://lauras-toolbox.vercel.app/api/steps";
 
-// How to make the iPhone shortcut that sends the steps.
+// The steps of the week, and how to make the iPhone shortcut that sends them.
 export default function StepsPage() {
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -21,8 +21,12 @@ export default function StepsPage() {
 
   return (
     <div className="page">
-      <h1 className="page-title">Conectar tus pasos</h1>
-      <p className="mt-1.5 text-gray-600">Abre esta página en el iPhone y crea un atajo nuevo. «Send to Toolbox» no se toca.</p>
+      <h1 className="page-title">Pasos</h1>
+      <Steps />
+
+      <details className="mt-10 border-t border-gray-200 pt-4">
+      <summary className="cursor-pointer text-[15px] font-medium text-indigo-600">Cómo conectar el iPhone</summary>
+      <p className="mt-4 text-gray-600">Abre esta página en el iPhone y crea un atajo nuevo. «Send to Toolbox» no se toca.</p>
 
       <ol className="mt-7 list-decimal space-y-4 pl-5 text-[15px] text-gray-900 marker:text-gray-500">
         <li>En Atajos, pulsa + y ponle de nombre <b className="font-medium">Mis pasos</b>.</li>
@@ -48,7 +52,7 @@ export default function StepsPage() {
         </li>
         <li>Ejecútalo y acepta los permisos. Tiene que responder «Guardados los pasos de 7 días» o parecido.</li>
       </ol>
-      <Steps />
+      </details>
     </div>
   );
 }

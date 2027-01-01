@@ -28,6 +28,22 @@
   --a-800: #19342a;
 }
 
+/* The personal pages have their own colour (the menu says which ones they are) */
+.shell:has([data-mode="personal"]) {
+  --shell-from: #dcd6ea;
+  --shell-to: #ebe7f1;
+
+  --a-50: #f4f2f9;
+  --a-100: #e9e4f3;
+  --a-200: #d5cce8;
+  --a-300: #b9abd8;
+  --a-400: #9483bd;
+  --a-500: #6f5e9c;
+  --a-600: #574781;
+  --a-700: #443768;
+  --a-800: #342a51;
+}
+
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);

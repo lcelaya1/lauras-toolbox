@@ -88,3 +88,9 @@ export async function lastWeekSteps(): Promise<{ day: string; steps: number | nu
   const saved = new Map(rows.map((r) => [String(r.day), Number(r.steps)]));
   return [7, 6, 5, 4, 3, 2, 1].map(back).map((day) => ({ day, steps: saved.get(day) ?? null }));
 }
+
+/** Every day saved (for the backup). */
+export async function allSteps(): Promise<DaySteps[]> {
+  const { rows } = await (await db()).execute("SELECT day, steps FROM daily_steps ORDER BY day");
+  return rows.map((r) => ({ day: String(r.day), steps: Number(r.steps) }));
+}
