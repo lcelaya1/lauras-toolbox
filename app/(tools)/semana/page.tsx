@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Icon from "@/components/Icons";
 import { CalendarOff, CATEGORY, DayOrWeek, Empty, Heading, More, post, Row } from "@/components/Lists";
+import Steps from "@/components/Steps";
 import type { WeekCalendar, WeekEvent } from "@/lib/calendar";
 import type { TaskView } from "@/lib/meetings-tasks";
 import { addDays, columns, mondayOf, weekHeadline } from "@/lib/week";
@@ -150,6 +151,7 @@ export default function WeekPage() {
           )}
         </section>
       </div>
+      <Steps />
     </div>
   );
 }
@@ -199,7 +201,7 @@ function Grid({ events, monday, today }: DaysProps) {
           style={{ height: hours.length * HOUR, background: `repeating-linear-gradient(var(--n-200) 0 1px, transparent 1px ${HOUR}px) 0 5px` }}>
           {columns(timed.filter((e) => e.day === i)).map(({ e, column, of }) => (
             <div key={e.id} title={`${e.title}, ${clock(e.from)} a ${clock(e.to)}`}
-              className={`absolute overflow-hidden break-words rounded-[10px] px-2 py-1 text-[13px] leading-[1.35] text-gray-900 ${color(e)}`}
+              className={`absolute overflow-hidden hyphens-auto break-words rounded-[10px] px-2 py-1 text-[13px] leading-[1.35] text-gray-900 ${color(e)}`}
               style={{
                 top: 5 + ((e.from - first * 60) / 60) * HOUR, height: Math.max(24, ((e.to - e.from) / 60) * HOUR - 1),
                 left: `calc(4px + ${column} * (100% - 4px) / ${of})`, width: `calc((100% - 4px) / ${of} - 2px)`,
