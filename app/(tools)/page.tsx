@@ -14,23 +14,13 @@ interface Mail { threads: PendingMail[]; failed: string[] }
 const SHOWN = 5;            // rows per list before linking to the full page
 const OLD_WITHOUT_DATE = 14; // days
 
-const NUMBERS = ["cero", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"];
-const count = (n: number) => NUMBERS[n] ?? String(n);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const days = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
 
-// One sentence with what the day holds.
-function headline(due: number, late: number, calendar: TodayCalendar | null, now: number): string {
-  const ahead = calendar?.status === "ok" ? calendar.events.filter((e) => !e.all_day && e.kind !== "personal" && Date.parse(e.end) > now) : [];
-  const meetings = ahead.length === 0 ? ""
-    : ahead.length === 1 ? `una reunión a las ${ahead[0].start_label}`
-    : `${count(ahead.length)} reuniones antes de las ${ahead.reduce((a, b) => (Date.parse(a.end) > Date.parse(b.end) ? a : b)).end_label}`;
-  const tasks = due === 0 ? "" : due === 1 ? "una cosa que vence hoy" : `${count(due)} cosas que vencen hoy`;
-  if (meetings && tasks) return capital(`${meetings} y ${tasks}.`);
-  if (meetings) return capital(`${meetings} y nada que venza hoy.`);
-  if (tasks) return capital(`${tasks}.`);
-  if (late) return `Hoy no vence nada. Buen día para ponerte con lo que se queda atrás.`;
-  return "Hoy no vence nada y lo llevas todo al día.";
+// By the time in Madrid: morning from 6 to 13, afternoon to 20, and night.
+function greeting(now: number): [text: string, emoji: string] {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(now));
+  return h >= 6 && h < 13 ? ["Buenos días", "☀️"] : h >= 13 && h < 20 ? ["Buenas tardes", "🌤️"] : ["Buenas noches", "🌙"];
 }
 
 export default function TodayPage() {
@@ -69,7 +59,8 @@ export default function TodayPage() {
     load();
     const onVisible = () => { if (document.visibilityState === "visible") load(); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    const clock = setInterval(() => setNow(Date.now()), 60_000); // the greeting changes with the page open
+    return () => { document.removeEventListener("visibilitychange", onVisible); clearInterval(clock); };
   }, [loadTasks]);
 
   async function toggle(t: TaskView) {
@@ -88,17 +79,18 @@ export default function TodayPage() {
   const late = (tasks ?? []).filter((t) => t.is_overdue || (!t.due_date && t.age_days >= OLD_WITHOUT_DATE))
     .sort((a, b) => Number(b.is_overdue) - Number(a.is_overdue) || (a.days_until_due ?? 0) - (b.days_until_due ?? 0) || b.age_days - a.age_days);
   const dueLeft = due.filter((t) => !checked.has(t.task_id)).length;
-  const ready = tasks !== null && calendar !== null && now !== null;
+  const lateLeft = late.filter((t) => !checked.has(t.task_id)).length;
+  const hello = now === null ? null : greeting(now);
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 md:px-10 md:py-11">
-      <header className="mb-9 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
         <div className="min-w-0 flex-[1_1_26rem]">
           <p className="mb-1.5 min-h-6 text-[15px] text-gray-600">
             {now !== null && capital(new Date(now).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }))}
           </p>
-          <h1 className="min-h-[2.24em] max-w-[17em] text-balance font-serif text-[30px] leading-[1.12] tracking-tight text-gray-900 md:text-[40px]">
-            {ready ? headline(dueLeft, late.filter((t) => !checked.has(t.task_id)).length, calendar, now) : failed ? "No he podido cargar tus tareas." : ""}
+          <h1 className="min-h-[1.12em] text-balance font-serif text-[32px] leading-[1.12] tracking-tight text-gray-900 md:text-[46px]">
+            {hello && <>{hello[0]}, Laura<span aria-hidden="true" className="ml-[0.3em] text-[0.78em]">{hello[1]}</span></>}
           </h1>
         </div>
         <div className="flex w-full flex-col gap-4 sm:w-72 sm:items-end">
@@ -106,6 +98,11 @@ export default function TodayPage() {
           <QuickTask onSaved={loadTasks} />
         </div>
       </header>
+
+      <div className="mb-10 grid gap-3.5 md:grid-cols-2">
+        <Summary href="/mail" icon="mail" {...mailSummary(mail, now)} />
+        <Summary href="/tasks" icon="check" {...taskSummary(tasks && dueLeft, lateLeft, failed)} />
+      </div>
 
       <div className="grid gap-x-13 gap-y-9 lg:grid-cols-[1.15fr_1fr]">
         <section className="min-w-0">
@@ -143,6 +140,38 @@ export default function TodayPage() {
     </div>
   );
 }
+
+// ── Lo pendiente, en dos números ────────────────────────────────────────────
+
+interface SummaryText { n?: number; title: string; detail?: string }
+
+function mailSummary(mail: Mail | "error" | null, now: number | null): SummaryText {
+  if (mail === null || now === null) return { title: "Mirando tus buzones…" };
+  if (mail === "error") return { title: "No se han podido leer tus buzones" };
+  const n = mail.threads.length;
+  if (!n) return { title: "Nada pendiente", detail: mail.failed.length ? "Falta algún buzón por leer" : "Nadie espera tu respuesta" };
+  const age = Math.floor((now - Math.min(...mail.threads.map((m) => Date.parse(m.at)))) / 86_400_000);
+  const when = age < 1 ? "de hoy" : `de hace ${days(age)}`;
+  return n === 1 ? { n, title: "correo espera tu respuesta", detail: capital(when) } : { n, title: "correos esperan tu respuesta", detail: `El más antiguo, ${when}` };
+}
+
+function taskSummary(due: number | null, late: number, failed: boolean): SummaryText {
+  if (due === null) return { title: failed ? "No he podido cargar tus tareas" : "Mirando tus tareas…" };
+  const behind = late === 0 ? "Lo llevas todo al día"
+    : `${due ? (late === 1 ? "Otra" : `Otras ${late}`) : late} se ${late === 1 ? "está" : "están"} quedando atrás`;
+  return due ? { n: due, title: due === 1 ? "tarea vence hoy" : "tareas vencen hoy", detail: behind } : { title: "Nada vence hoy", detail: behind };
+}
+
+const Summary = ({ href, icon, n, title, detail }: SummaryText & { href: string; icon: React.ComponentProps<typeof Icon>["name"] }) => (
+  <Link href={href} className="flex min-h-[76px] items-center gap-4 rounded-[18px] bg-indigo-50 px-5 py-4 hover:bg-indigo-100">
+    {n !== undefined && <span className="min-w-7 font-serif text-[44px] leading-none text-gray-900">{n}</span>}
+    <span className="min-w-0 flex-1">
+      <span className="block font-medium leading-snug text-gray-900">{title}</span>
+      {detail && <span className="block text-sm text-gray-600">{detail}</span>}
+    </span>
+    <Icon name={icon} className="h-5 w-5 shrink-0 text-indigo-600" />
+  </Link>
+);
 
 // ── Tu día ──────────────────────────────────────────────────────────────────
 
