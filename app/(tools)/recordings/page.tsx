@@ -245,6 +245,34 @@ function UploadPanel({ onSaved }: { onSaved: () => void }) {
   );
 }
 
+// ─── Storage brake ───────────────────────────────────────────────────────────
+
+function StorageMeter({ usage }: { usage: { usedBytes: number; limitBytes: number } }) {
+  const ratio = usage.usedBytes / usage.limitBytes;
+  const gb = (b: number) => (b / 1e9).toLocaleString("es-ES", { maximumFractionDigits: 2 });
+  // Uploads are refused when the next file doesn't fit, so warn a little before 100%.
+  const full = ratio >= 0.98;
+  const near = ratio >= 0.8;
+  return (
+    <div className="px-4 py-3 border-t border-gray-100">
+      <p className={`text-[10px] ${full ? "text-red-600" : near ? "text-amber-600" : "text-gray-400"}`}>
+        {gb(usage.usedBytes)} GB de {gb(usage.limitBytes)} GB
+      </p>
+      <div className="h-1 mt-1.5 rounded-full bg-gray-200 overflow-hidden">
+        <div className={`h-full rounded-full ${full ? "bg-red-500" : near ? "bg-amber-400" : "bg-indigo-400"}`}
+          style={{ width: `${Math.min(100, Math.max(1, ratio * 100))}%` }} />
+      </div>
+      {near && (
+        <p className={`text-[10px] mt-1.5 ${full ? "text-red-600" : "text-amber-600"}`}>
+          {full
+            ? "Freno alcanzado: no se guardan audios nuevos, tampoco los del iPhone. Borra antiguos o sube el freno."
+            : "Te acercas al freno. Borra audios antiguos o súbelo."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ─── Audio player ────────────────────────────────────────────────────────────
 
 function AudioPlayer({ id, durationMs }: { id: string; durationMs?: number }) {
@@ -323,6 +351,7 @@ export default function RecordingsPage() {
     if (typeof window === "undefined") return null;
     return localStorage.getItem("recordings_selected_id");
   });
+  const [usage, setUsage] = useState<{ usedBytes: number; limitBytes: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState<string | null>(null);
@@ -353,6 +382,7 @@ export default function RecordingsPage() {
       setLastLoadedAt(new Date().toISOString());
     } catch { setRecordings([]); }
     setLoading(false);
+    fetch("/api/recordings/usage").then((r) => (r.ok ? r.json() : null)).then(setUsage).catch(() => {});
   }
 
   useEffect(() => {
@@ -453,7 +483,10 @@ export default function RecordingsPage() {
           form.append("mimeType", "audio/wav");
           if (c === total - 1) form.append("name", name);
           const r = await fetch("/api/recordings/upload", { method: "POST", body: form });
-          if (!r.ok) throw new Error(`Error al subir parte ${i + 1}`);
+          if (!r.ok) {
+            const d = await r.json().catch(() => ({}));
+            throw new Error(d.error ?? `Error al subir parte ${i + 1}`);
+          }
         }
       }
 
@@ -541,6 +574,8 @@ export default function RecordingsPage() {
             </button>
           ))}
         </div>
+
+        {usage && <StorageMeter usage={usage} />}
 
         {/* Subir audio — pinned to bottom */}
         <div className="border-t border-gray-100">

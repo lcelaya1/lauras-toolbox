@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { storageFull } from "@/lib/storage-limit";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 function r2Client() {
@@ -22,6 +23,8 @@ function r2Client() {
 
 export async function POST(req: NextRequest) {
   const { mimeType } = await req.json();
+  const full = await storageFull(0);
+  if (full) return full;
 
   const id = crypto.randomUUID();
   const ext = (mimeType.split("/")[1] ?? "m4a").split(";")[0];

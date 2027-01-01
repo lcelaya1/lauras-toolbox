@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listRecordings, addRecording, registerRecording } from "@/lib/blob-store";
+import { listRecordings, addRecording, registerRecording, audioExists } from "@/lib/blob-store";
+import { getSession } from "@/lib/auth/session";
+import { storageFull } from "@/lib/storage-limit";
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export const maxDuration = 60;
 
@@ -9,6 +13,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  // Without a session only the iPhone worker's notice (Case 1) is accepted.
+  const signedIn = !!getSession(req);
   let file: File | null = null;
   let name = "Grabación";
   let durationMs: number | undefined;
@@ -27,8 +33,14 @@ export async function POST(req: NextRequest) {
     // Case 1: file already uploaded to R2 via presigned URL
     if (body.preUploaded === "true") {
       const { id: recId, name: recName, mimeType: recMime, ext: recExt } = body;
-      const ext = (recExt ?? (recMime.split("/")[1] ?? "m4a").split(";")[0]);
+      const ext = (recExt ?? ((recMime ?? "").split("/")[1] ?? "m4a").split(";")[0]);
       const key = `audio/${recId}.${ext}`;
+      // Only the worker (which checks its own key) can put files in the bucket, so a notice
+      // is genuine when it names an audio that is there and isn't listed yet.
+      if (!UUID.test(recId) || !/^[\w.+-]+$/.test(ext) || !(await audioExists(key)) ||
+          (await listRecordings()).some((r) => r.id === recId)) {
+        return NextResponse.json({ error: "Unknown recording" }, { status: 400 });
+      }
       const rec = await registerRecording({
         id: recId,
         name: recName ?? "Grabación",
@@ -40,6 +52,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(rec, { status: 201 });
     }
 
+    if (!signedIn) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+
     // Case 2: iOS Shortcut — base64-encoded audio
     const b64: string = (body.audioBase64 ?? "").replace(/\s/g, "");
     const mimeType: string = body.mimeType ?? "audio/mp4";
@@ -50,6 +64,7 @@ export async function POST(req: NextRequest) {
       file = new File([bytes], `recording.${ext}`, { type: mimeType });
     }
   } else {
+    if (!signedIn) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
     const formData = await req.formData();
     file = formData.get("file") as File | null;
     name = (formData.get("name") as string | null) ?? file?.name ?? "Grabación";
@@ -59,6 +74,9 @@ export async function POST(req: NextRequest) {
   if (!file) {
     return NextResponse.json({ error: "No file provided" }, { status: 400 });
   }
+
+  const full = await storageFull(file.size);
+  if (full) return full;
 
   // No inline transcription — keeps the function fast and within Vercel's timeout.
   // Transcription is triggered on-demand from the recording detail view.

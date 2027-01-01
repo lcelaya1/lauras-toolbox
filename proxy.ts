@@ -3,7 +3,7 @@ import { getSession } from "@/lib/auth/session";
 
 // Saves a voice note sent from the iPhone ("Send to Toolbox" shortcut, through the
 // ios-upload-worker on Cloudflare). It can't sign in with Google, so this one call
-// stays open; nothing can be read, changed or deleted through it.
+// gets past here; the route itself only accepts the worker's notice without a session.
 const isShortcutUpload = (req: NextRequest) => req.method === "POST" && req.nextUrl.pathname === "/api/recordings";
 
 // Pages and APIs that require signing in with an allowed Google account.

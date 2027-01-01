@@ -3,6 +3,7 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
 } from "@aws-sdk/client-s3";
 
 export interface RecordingMeta {
@@ -98,6 +99,17 @@ export async function addRecording(
 
   await modifyIndex((recs) => [withUrl, ...recs]);
   return withUrl;
+}
+
+/** Whether an audio file is in the bucket. Any failure other than "not there" is thrown. */
+export async function audioExists(key: string): Promise<boolean> {
+  try {
+    await r2Client().send(new HeadObjectCommand({ Bucket: BUCKET(), Key: key }));
+    return true;
+  } catch (e) {
+    if ((e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return false;
+    throw e;
+  }
 }
 
 /** Register a recording whose audio file is already stored in R2. */

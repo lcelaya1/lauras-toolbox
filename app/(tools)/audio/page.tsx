@@ -94,7 +94,12 @@ export default function AudioPage() {
     form.append("file", af.file, af.name);
     form.append("name", af.name);
     form.append("transcript", af.transcript);
-    await fetch("/api/recordings", { method: "POST", body: form });
+    const res = await fetch("/api/recordings", { method: "POST", body: form });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      alert(d.error ?? "No se ha podido guardar la grabación.");
+      return;
+    }
     setFiles((prev) => prev.map((f) => (f.id === af.id ? { ...f, saved: true } : f)));
   }
 

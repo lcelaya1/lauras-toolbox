@@ -6,6 +6,7 @@ import {
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import { registerRecording } from "@/lib/blob-store";
+import { storageFull } from "@/lib/storage-limit";
 
 export const maxDuration = 60;
 
@@ -41,6 +42,12 @@ export async function POST(req: NextRequest) {
   // The transcribe route derives the key the same way from the stored mimeType,
   // so they must stay in sync — both use the raw subtype string.
   const ext = (mimeType.split("/")[1] ?? "m4a").split(";")[0];
+
+  // Checked once per file, before its first part: all parts but the last have the same size.
+  if (chunkIndex === 0) {
+    const full = await storageFull(chunk.size * Math.max(1, totalChunks));
+    if (full) return full;
+  }
 
   const client = r2Client();
   const bucket = BUCKET();
