@@ -1,18 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 
+// Saves a voice note sent from the iPhone ("Send to Toolbox" shortcut, through the
+// ios-upload-worker on Cloudflare). It can't sign in with Google, so this one call
+// stays open; nothing can be read, changed or deleted through it.
+const isShortcutUpload = (req: NextRequest) => req.method === "POST" && req.nextUrl.pathname === "/api/recordings";
+
 // Pages and APIs that require signing in with an allowed Google account.
-// (/api/mcp is protected separately with OAuth bearer tokens.)
+// (/api/mcp is protected separately with OAuth bearer tokens, and
+// /api/tasks/complete with its own token.)
 export function proxy(req: NextRequest) {
   if (getSession(req)) return NextResponse.next();
-  if (req.nextUrl.pathname.startsWith("/api/")) {
+  const { pathname, search } = req.nextUrl;
+  if (isShortcutUpload(req)) return NextResponse.next();
+  if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
-  const next = req.nextUrl.pathname + req.nextUrl.search;
-  return NextResponse.redirect(new URL(`/api/auth/google/login?next=${encodeURIComponent(next)}`, req.nextUrl));
+  return NextResponse.redirect(new URL(`/api/auth/google/login?next=${encodeURIComponent(pathname + search)}`, req.nextUrl));
 }
 
 export const config = {
   matcher: ["/mail/:path*", "/api/mail/:path*", "/tasks/:path*", "/api/tasks/list", "/api/tasks/toggle", "/api/tasks/add", "/api/tasks/due-date",
-    "/api/tasks/update", "/api/tasks/delete", "/api/tasks/restore", "/api/tasks/deleted"],
+    "/api/tasks/update", "/api/tasks/delete", "/api/tasks/restore", "/api/tasks/deleted",
+    "/api/tasks/reminder-link", "/api/tasks/all-reminder-links", "/api/tasks/send-to-reminders",
+    "/meetings/:path*", "/api/meetings/:path*", "/recordings/:path*", "/api/recordings/:path*", "/audio/:path*", "/api/transcribe"],
 };
