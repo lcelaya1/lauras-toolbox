@@ -59,9 +59,11 @@ export async function transcribeRecording(id: string): Promise<{ transcript: str
     });
   };
 
-  // Each model has its own free limit, so if one's is used up the other still works.
-  let groqRes = await callWhisper("whisper-large-v3-turbo");
-  if (groqRes.status === 429) groqRes = await callWhisper("whisper-large-v3");
+  // Same free limits as turbo and fewer mistakes. Each model has its own limit, so if this
+  // one's is used up turbo still works. Don't add a "prompt" with a word list: on Laura's
+  // notes both models then skipped whole sentences.
+  let groqRes = await callWhisper("whisper-large-v3");
+  if (groqRes.status === 429) groqRes = await callWhisper("whisper-large-v3-turbo");
 
   if (!groqRes.ok) {
     const raw = await groqRes.text();

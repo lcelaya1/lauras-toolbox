@@ -15,10 +15,7 @@ export async function POST(req: NextRequest) {
 
   const groqForm = new FormData();
   groqForm.append("file", file, (file as File).name ?? "audio.webm");
-  // Optional, to compare how the two free models and a word list do on the same audio.
-  groqForm.append("model", formData.get("model") === "whisper-large-v3" ? "whisper-large-v3" : "whisper-large-v3-turbo");
-  const prompt = formData.get("prompt");
-  if (typeof prompt === "string" && prompt) groqForm.append("prompt", prompt.slice(0, 600));
+  groqForm.append("model", "whisper-large-v3");
   groqForm.append("language", "es");
   groqForm.append("response_format", "text");
 
