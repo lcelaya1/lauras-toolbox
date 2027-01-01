@@ -30,31 +30,49 @@ const BUCKET = () => process.env.R2_BUCKET_NAME!;
 const PUBLIC_URL = () => process.env.R2_PUBLIC_URL!.replace(/\/$/, "");
 const INDEX_KEY = "recordings.json";
 
-async function readIndex(): Promise<RecordingMeta[]> {
+const MAX_ATTEMPTS = 6;
+
+// Only a missing file counts as an empty index. Any other failure is thrown, so a failed
+// read can never lead to the whole list being overwritten with an empty one.
+async function readIndex(): Promise<{ recs: RecordingMeta[]; etag: string | null }> {
   try {
     const res = await r2Client().send(
       new GetObjectCommand({ Bucket: BUCKET(), Key: INDEX_KEY }),
     );
-    const body = await res.Body?.transformToString();
-    return body ? JSON.parse(body) : [];
-  } catch {
-    return [];
+    const body = await res.Body!.transformToString();
+    return { recs: JSON.parse(body), etag: res.ETag ?? null };
+  } catch (e) {
+    if ((e as { name?: string }).name === "NoSuchKey") return { recs: [], etag: null };
+    throw e;
   }
 }
 
-async function writeIndex(recs: RecordingMeta[]): Promise<void> {
-  await r2Client().send(
-    new PutObjectCommand({
-      Bucket: BUCKET(),
-      Key: INDEX_KEY,
-      Body: JSON.stringify(recs),
-      ContentType: "application/json",
-    }),
-  );
+// Every change to the index goes through here: it is written only if nobody else changed it
+// since it was read (If-Match), and otherwise retried on the fresh version.
+async function modifyIndex(fn: (recs: RecordingMeta[]) => RecordingMeta[]): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const { recs, etag } = await readIndex();
+    try {
+      await r2Client().send(
+        new PutObjectCommand({
+          Bucket: BUCKET(),
+          Key: INDEX_KEY,
+          Body: JSON.stringify(fn(recs)),
+          ContentType: "application/json",
+          ...(etag ? { IfMatch: etag } : { IfNoneMatch: "*" }),
+        }),
+      );
+      return;
+    } catch (e) {
+      const status = (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+      if ((status !== 412 && status !== 409) || attempt >= MAX_ATTEMPTS) throw e;
+      await new Promise((r) => setTimeout(r, 100 * attempt + Math.random() * 100));
+    }
+  }
 }
 
 export async function listRecordings(): Promise<RecordingMeta[]> {
-  return readIndex();
+  return (await readIndex()).recs;
 }
 
 export async function addRecording(
@@ -78,31 +96,27 @@ export async function addRecording(
     audioUrl: `${PUBLIC_URL()}/${key}`,
   };
 
-  const index = await readIndex();
-  await writeIndex([withUrl, ...index]);
+  await modifyIndex((recs) => [withUrl, ...recs]);
   return withUrl;
 }
 
 /** Register a recording whose audio file is already stored in R2. */
 export async function registerRecording(rec: RecordingMeta): Promise<RecordingMeta> {
-  const index = await readIndex();
-  await writeIndex([rec, ...index]);
+  await modifyIndex((recs) => [rec, ...recs]);
   return rec;
 }
 
 export async function updateRecordingTranscript(id: string, transcript: string): Promise<void> {
-  const index = await readIndex();
-  await writeIndex(index.map((r) => r.id === id ? { ...r, transcript } : r));
+  await modifyIndex((recs) => recs.map((r) => r.id === id ? { ...r, transcript } : r));
 }
 
 export async function updateRecordingName(id: string, name: string): Promise<void> {
-  const index = await readIndex();
-  await writeIndex(index.map((r) => r.id === id ? { ...r, name } : r));
+  await modifyIndex((recs) => recs.map((r) => r.id === id ? { ...r, name } : r));
 }
 
 export async function removeRecording(id: string): Promise<void> {
-  const index = await readIndex();
-  const rec = index.find((r) => r.id === id);
+  const { recs } = await readIndex();
+  const rec = recs.find((r) => r.id === id);
 
   if (rec) {
     // Derive the key from the stored audioUrl so we always delete the right
@@ -124,5 +138,5 @@ export async function removeRecording(id: string): Promise<void> {
     } catch { /* ignore if already gone */ }
   }
 
-  await writeIndex(index.filter((r) => r.id !== id));
+  await modifyIndex((current) => current.filter((r) => r.id !== id));
 }

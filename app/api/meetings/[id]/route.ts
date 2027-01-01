@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { removeMeeting, updateTranscript, updateSessionNotes, updateNotes, updateTasks } from "@/lib/meetings-store";
+import { removeMeeting, updateTranscript, updateSessionNotes, updateNotes, type TaskCategory } from "@/lib/meetings-store";
+import { addMeetingTask, ensureTaskIds } from "@/lib/meetings-tasks";
+
+const CATEGORIES: TaskCategory[] = ["FG", "COPSUP", "VEN", "4o", "WF", "OPS", "PFGs", "TiB"];
 
 export async function PATCH(
   req: NextRequest,
@@ -19,9 +22,19 @@ export async function PATCH(
     await updateNotes(id, body.summaryMarkdown);
     return NextResponse.json({ ok: true });
   }
-  if (Array.isArray(body.tasks)) {
-    await updateTasks(id, body.tasks);
-    return NextResponse.json({ ok: true });
+  // Tasks are changed one at a time (here and in /api/tasks/*), never as a whole list,
+  // so an open page can't overwrite changes made meanwhile by Claude or another tab.
+  if (body.addTask) {
+    const { id: taskId, text, category } = body.addTask;
+    if (typeof taskId !== "string" || !taskId || typeof text !== "string" || !text.trim() || !CATEGORIES.includes(category)) {
+      return NextResponse.json({ error: "Invalid task" }, { status: 400 });
+    }
+    const task = await addMeetingTask(id, { id: taskId, text: text.trim(), category });
+    return task ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Meeting not found" }, { status: 404 });
+  }
+  if (body.ensureTaskIds === true) {
+    const tasks = await ensureTaskIds(id);
+    return tasks ? NextResponse.json({ tasks }) : NextResponse.json({ error: "Meeting not found" }, { status: 404 });
   }
   return NextResponse.json({ error: "Invalid body" }, { status: 400 });
 }

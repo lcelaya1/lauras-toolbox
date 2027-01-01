@@ -66,6 +66,24 @@ export async function addTasks(meetingId: string, incoming: { text: string; cate
   });
 }
 
+// A task Laura typed on the meeting page. The page picks the id, so it can keep using it.
+export function addMeetingTask(meetingId: string, t: { id: string; text: string; category: TaskCategory }): Promise<Task | null> {
+  return modifyTasks(meetingId, (tasks) => {
+    const existing = tasks.find((x) => x.id === t.id);
+    if (existing) return { tasks, result: existing };
+    const task: Task = { ...t, done: false, createdAt: new Date().toISOString(), source: "manual" };
+    return { tasks: [...tasks, task], result: task };
+  });
+}
+
+// Gives an id to tasks saved before the id field existed; returns the meeting's tasks.
+export function ensureTaskIds(meetingId: string): Promise<Task[] | null> {
+  return modifyTasks(meetingId, (tasks) => {
+    const withIds = tasks.map((t) => (t.id ? t : { ...t, id: crypto.randomUUID() }));
+    return { tasks: withIds, result: withIds };
+  });
+}
+
 async function findTask(taskId: string): Promise<{ meetingId: string; meetingTitle: string } | null> {
   await initDb();
   const { rows } = await db().execute({

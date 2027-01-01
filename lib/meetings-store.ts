@@ -183,16 +183,6 @@ export async function removeMeeting(id: string): Promise<void> {
   await client.execute({ sql: "DELETE FROM meetings WHERE id = ?", args: [id] });
 }
 
-export async function updateTasks(id: string, tasks: Task[]): Promise<void> {
-  const client = db();
-  // Ensure every task has a stable UUID
-  const withIds = tasks.map((t) => ({ ...t, id: t.id || crypto.randomUUID() }));
-  await client.execute({
-    sql: "UPDATE meetings SET tasks = ? WHERE id = ?",
-    args: [JSON.stringify(withIds), id],
-  });
-}
-
 export async function getMeeting(id: string): Promise<MeetingMeta | null> {
   const { meetings } = await listMeetings();
   return meetings.find((m) => m.id === id) ?? null;

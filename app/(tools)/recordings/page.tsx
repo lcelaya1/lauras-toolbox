@@ -347,6 +347,7 @@ export default function RecordingsPage() {
     setLoading(true);
     try {
       const res = await fetch("/api/recordings");
+      if (res.status === 401) { window.location.reload(); return; } // session expired → sign in again
       const data = await res.json();
       setRecordings(data);
       setLastLoadedAt(new Date().toISOString());

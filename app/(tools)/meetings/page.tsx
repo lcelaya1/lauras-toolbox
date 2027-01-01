@@ -171,20 +171,19 @@ export default function MeetingsPage() {
     setLoading(true);
     try {
       const res = await fetch("/api/meetings");
+      if (res.status === 401) { window.location.reload(); return null; } // session expired → sign in again
       const data = await res.json();
       const meetings: MeetingMeta[] = data.meetings ?? [];
 
       // Backfill missing task IDs (tasks saved before the id field was added)
       for (const m of meetings) {
-        const missing = m.tasks.some((t) => !t.id);
-        if (missing) {
-          const fixed = m.tasks.map((t) => ({ ...t, id: t.id || crypto.randomUUID() }));
-          await fetch(`/api/meetings/${m.id}`, {
+        if (m.tasks.some((t) => !t.id)) {
+          const fix = await fetch(`/api/meetings/${m.id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ tasks: fixed }),
+            body: JSON.stringify({ ensureTaskIds: true }),
           });
-          m.tasks = fixed;
+          if (fix.ok) m.tasks = (await fix.json()).tasks;
         }
       }
 
@@ -260,75 +259,64 @@ export default function MeetingsPage() {
     await load();
   }
 
-  async function handleToggleTask(meetingId: string, index: number) {
-    const meeting = meetings.find((m) => m.id === meetingId);
-    if (!meeting) return;
-    const updated: Task[] = meeting.tasks.map((t, i) => i !== index ? t : t.done
+  // Shows a task change right away and saves only that task; if saving fails, reloads the real state.
+  async function changeTask(meetingId: string, index: number, change: (t: Task) => Task, save: (t: Task) => Promise<Response>) {
+    const task = meetings.find((m) => m.id === meetingId)?.tasks[index];
+    if (!task) return;
+    setMeetings((prev) => prev.map((m) => m.id === meetingId
+      ? { ...m, tasks: m.tasks.map((t) => t.id === task.id ? change(t) : t) } : m));
+    const res = await save(task).catch(() => null);
+    if (!res?.ok) await load();
+  }
+
+  const postTask = (action: "toggle" | "delete" | "update", body: object) => fetch(`/api/tasks/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  function handleToggleTask(meetingId: string, index: number) {
+    return changeTask(meetingId, index, (t) => t.done
       ? { ...t, done: false, doneAt: undefined, doneBy: undefined, doneEvidence: undefined }
-      : { ...t, done: true, doneAt: new Date().toISOString(), doneBy: "laura" as const, doneEvidence: undefined });
-    setMeetings((prev) => prev.map((m) => m.id === meetingId ? { ...m, tasks: updated } : m));
-    await fetch(`/api/meetings/${meetingId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tasks: updated }),
-    });
+      : { ...t, done: true, doneAt: new Date().toISOString(), doneBy: "laura", doneEvidence: undefined },
+      (t) => postTask("toggle", { taskId: t.id, done: !t.done }));
   }
 
-  async function handleDeleteTask(meetingId: string, index: number) {
-    const meeting = meetings.find((m) => m.id === meetingId);
-    if (!meeting) return;
-    // Soft delete: keep it stored (restorable from /tasks) but hidden here
-    const updated: Task[] = meeting.tasks.map((t, i) => i === index ? { ...t, deletedAt: new Date().toISOString() } : t);
-    setMeetings((prev) => prev.map((m) => m.id === meetingId ? { ...m, tasks: updated } : m));
-    await fetch(`/api/meetings/${meetingId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tasks: updated }),
-    });
+  // Soft delete: restorable from /tasks, hidden here.
+  function handleDeleteTask(meetingId: string, index: number) {
+    return changeTask(meetingId, index, (t) => ({ ...t, deletedAt: new Date().toISOString() }),
+      (t) => postTask("delete", { taskId: t.id }));
   }
 
-  async function handleUpdateTaskCategory(meetingId: string, index: number, category: TaskCategory) {
+  function handleUpdateTaskCategory(meetingId: string, index: number, category: TaskCategory) {
     setCategoryDropdown(null);
-    const meeting = meetings.find((m) => m.id === meetingId);
-    if (!meeting) return;
-    const updated: Task[] = meeting.tasks.map((t, i) => i === index ? { ...t, category } : t);
-    setMeetings((prev) => prev.map((m) => m.id === meetingId ? { ...m, tasks: updated } : m));
-    await fetch(`/api/meetings/${meetingId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tasks: updated }),
-    });
+    return changeTask(meetingId, index, (t) => ({ ...t, category }),
+      (t) => postTask("update", { taskId: t.id, category }));
   }
 
   async function handleAddTask() {
     const text = newTaskText.trim();
     if (!text || !selected) return;
+    const meetingId = selected.id;
     setAddingTask(false);
     setNewTaskText("");
     const newTask: Task = { id: crypto.randomUUID(), text, done: false, category: newTaskCategory, createdAt: new Date().toISOString(), source: "manual" };
-    const updated = [...selected.tasks, newTask];
-    setMeetings((prev) => prev.map((m) => m.id === selected.id ? { ...m, tasks: updated } : m));
-    await fetch(`/api/meetings/${selected.id}`, {
+    setMeetings((prev) => prev.map((m) => m.id === meetingId ? { ...m, tasks: [...m.tasks, newTask] } : m));
+    const res = await fetch(`/api/meetings/${meetingId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tasks: updated }),
-    });
+      body: JSON.stringify({ addTask: { id: newTask.id, text, category: newTaskCategory } }),
+    }).catch(() => null);
+    if (!res?.ok) await load();
   }
 
   async function handleSaveTaskEdit(meetingId: string, index: number) {
     const text = editingTaskText.trim();
     setEditingTask(null);
-    if (!text) return;
-    const meeting = meetings.find((m) => m.id === meetingId);
-    if (!meeting) return;
-    const updated: Task[] = meeting.tasks.map((t, i) => i !== index || t.text === text ? t
-      : { ...t, text, originalText: t.originalText ?? t.text });
-    setMeetings((prev) => prev.map((m) => m.id === meetingId ? { ...m, tasks: updated } : m));
-    await fetch(`/api/meetings/${meetingId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tasks: updated }),
-    });
+    const task = meetings.find((m) => m.id === meetingId)?.tasks[index];
+    if (!text || !task || task.text === text) return;
+    await changeTask(meetingId, index, (t) => ({ ...t, text, originalText: t.originalText ?? t.text }),
+      (t) => postTask("update", { taskId: t.id, text }));
   }
 
   const selected = meetings.find((m) => m.id === selectedId) ?? null;
