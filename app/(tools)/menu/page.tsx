@@ -224,7 +224,7 @@ function RecipeView({ r, photo, slot, meals, skipped, past, stars, onBack, onRat
           <ol className="border-t border-gray-200 pt-2.5 text-[15px]">
             {r.steps.map((s, i) => <li key={i} className="flex gap-4 py-2 leading-normal"><span className="w-4 shrink-0 tabular-nums text-indigo-500">{i + 1}</span><span className="text-gray-900">{s}</span></li>)}
           </ol>
-          {r.link.includes("maraolmoss.com/") && <a href={r.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block py-2 text-[15px] text-gray-900 underline underline-offset-4 hover:text-indigo-600">Ver la receta entera en la web de Mara</a>}
+          {/(maraolmoss|instagram)\.com\//.test(r.link) && <a href={r.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block py-2 text-[15px] text-gray-900 underline underline-offset-4 hover:text-indigo-600">{r.link.includes("instagram.com/") ? "Ver el vídeo de la receta de Mara" : "Ver la receta entera en la web de Mara"}</a>}
         </section>
       </div>
       <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-gray-200 pt-5">
