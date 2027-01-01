@@ -200,16 +200,20 @@ function RecipeView({ r, photo, slot, meals, skipped, past, stars, onBack, onRat
   return (
     <div className="mx-auto max-w-5xl px-5 py-8 md:px-11 md:py-12">
       <button onClick={onBack} className="-ml-2 mb-3 flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[15px] text-gray-900 hover:bg-gray-50"><Icon name="back" className="h-4 w-4" />La semana</button>
-      <h1 className="text-balance font-serif text-[34px] leading-tight tracking-tight text-gray-900 md:text-[44px]">{r.name}</h1>
-      <p className="mt-2 text-[15px] text-gray-600">{r.minutes} minutos{sweet ? `, ${r.serves} raciones` : times && `. ${times}`}</p>
-      {(frozen || r.tip) && (
-        <p className="mt-1 text-[15px] text-gray-600">{[frozen && `Congela la otra ración para el ${DAYS[frozen.day].toLowerCase()}.`, r.tip].filter((x) => x && (frozen || !/^Cong[eé]la(lo)? s/.test(x))).join(" ")}</p>
-      )}
+      <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between md:gap-12">
+        <div className="min-w-0">
+          <h1 className="text-balance font-serif text-[34px] leading-tight tracking-tight text-gray-900 md:text-[44px]">{r.name}</h1>
+          <p className="mt-2 text-[15px] text-gray-600">{r.minutes} minutos{sweet ? `, ${r.serves} raciones` : times && `. ${times}`}</p>
+          {(frozen || r.tip) && (
+            <p className="mt-1 text-[15px] text-gray-600">{[frozen && `Congela la otra ración para el ${DAYS[frozen.day].toLowerCase()}.`, r.tip].filter((x) => x && (frozen || !/^Cong[eé]la(lo)? s/.test(x))).join(" ")}</p>
+          )}
+        </div>
+        {photo && (
+          <img src={`/api/menu/photo?id=${encodeURIComponent(r.id)}`} alt="" width={640} height={640} className="aspect-square w-full shrink-0 rounded-2xl bg-gray-50 object-cover md:w-60" />
+        )}
+      </div>
       <div className="mt-9 grid gap-x-12 gap-y-9 md:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)]">
         <section>
-          {photo && (
-            <img src={`/api/menu/photo?id=${encodeURIComponent(r.id)}`} alt="" width={640} height={640} className="mb-7 aspect-square w-full rounded-2xl bg-gray-50 object-cover" />
-          )}
           <Heading title="Qué lleva" />
           <ul className="border-t border-gray-200 pt-2.5 text-[15px]">
             {r.items.map((i) => <li key={i.name} className="flex justify-between gap-4 py-1.5"><span className="text-gray-900">{i.name}</span>{i.amount && <span className="text-right text-gray-600">{i.amount}</span>}</li>)}
@@ -220,7 +224,7 @@ function RecipeView({ r, photo, slot, meals, skipped, past, stars, onBack, onRat
           <ol className="border-t border-gray-200 pt-2.5 text-[15px]">
             {r.steps.map((s, i) => <li key={i} className="flex gap-4 py-2 leading-normal"><span className="w-4 shrink-0 tabular-nums text-indigo-500">{i + 1}</span><span className="text-gray-900">{s}</span></li>)}
           </ol>
-          <a href={r.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block py-2 text-[15px] text-gray-900 underline underline-offset-4 hover:text-indigo-600">{r.link.includes("maraolmoss.com/") ? "Ver la receta entera en la web de Mara" : "Ver la publicación de Mara"}</a>
+          {r.link.includes("maraolmoss.com/") && <a href={r.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block py-2 text-[15px] text-gray-900 underline underline-offset-4 hover:text-indigo-600">Ver la receta entera en la web de Mara</a>}
         </section>
       </div>
       <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-gray-200 pt-5">
