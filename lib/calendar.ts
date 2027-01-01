@@ -1,8 +1,9 @@
+import { blockOfMeeting, type BlockId } from "./blocks";
 import { accessTokenFor, CALENDAR_ACCOUNT, forgetAccessToken, ReconnectNeeded } from "./mail/google";
 import { getRefreshToken } from "./mail/store";
 import { findPreviousMeetings } from "./meetings-store";
 
-// Today's events of Laura's own Google Calendar (read-only), each with what was said
+// Laura's own Google Calendar (read-only): the week, and today's events, each with what was said
 // the last time a meeting with the same title was saved.
 
 const TZ = "Europe/Madrid";
@@ -112,6 +113,53 @@ export async function todayCalendar(): Promise<TodayCalendar> {
         place: e.location?.split("\n")[0].slice(0, 120) || null, meet_link: meet,
         last_time: last && points.length ? { meeting_id: last.id, date: last.createdAt, points } : null,
       };
+    }),
+  };
+}
+
+export interface WeekEvent {
+  id: string;
+  title: string;
+  day: number;                 // 0 = Monday ... 6 = Sunday
+  all_day: boolean;
+  from: number; to: number;    // minutes since midnight in Madrid; 0 and 0 when all_day
+  block: BlockId | null;
+  meet_link: string | null;
+}
+
+export type WeekCalendar =
+  | { status: "ok"; events: WeekEvent[] }
+  | { status: "not_connected" | "api_off" | "error"; events: [] };
+
+const minutes = (iso: string) => {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)).split(":");
+  return Number(h) * 60 + Number(m);
+};
+
+/** The seven days from the given Monday (YYYY-MM-DD). An event over several whole days comes once for each. */
+export async function weekCalendar(monday: string): Promise<WeekCalendar> {
+  const start = Date.parse(`${monday}T00:00:00Z`);
+  const days = Array.from({ length: 7 }, (_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10));
+  // Some hours on each side, whatever the time difference; the exact Madrid days are picked below.
+  const items = await readEvents(start - 3 * 3_600_000, start + 7 * 86_400_000);
+  if (typeof items === "string") return { status: items, events: [] };
+  return {
+    status: "ok",
+    events: items.flatMap((e): WeekEvent[] => {
+      const title = e.summary?.trim() || "Sin título";
+      const base = {
+        id: e.id, title, block: blockOfMeeting(title),
+        meet_link: e.hangoutLink?.startsWith("https://meet.google.com/") ? e.hangoutLink : null,
+      };
+      if (e.start?.date && e.end?.date) {
+        const { date: first } = e.start, { date: end } = e.end;
+        return days.flatMap((d, day) => (first <= d && d < end ? [{ ...base, day, all_day: true, from: 0, to: 0 }] : []));
+      }
+      if (!e.start?.dateTime || !e.end?.dateTime) return [];
+      const date = dayKey(new Date(e.start.dateTime));
+      const sameDay = dayKey(new Date(e.end.dateTime)) === date;
+      const day = days.indexOf(date);
+      return day < 0 ? [] : [{ ...base, day, all_day: false, from: minutes(e.start.dateTime), to: sameDay ? minutes(e.end.dateTime) : 24 * 60 }];
     }),
   };
 }

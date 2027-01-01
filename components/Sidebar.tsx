@@ -26,7 +26,7 @@ function Mark({ t, className }: { t: (typeof tools)[number]; className: string }
 
 export default function Sidebar() {
   const path = usePathname();
-  const isActive = (href: string) => path === href || (href !== "/" && path.startsWith(href + "/"));
+  const isActive = (href: string) => path === href || (href === "/" && path === "/semana") || (href !== "/" && path.startsWith(href + "/"));
 
   return (
     <>

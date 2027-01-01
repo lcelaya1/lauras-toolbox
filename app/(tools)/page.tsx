@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Icon from "@/components/Icons";
-import { Empty, Heading, More, post, Row } from "@/components/Lists";
+import { CalendarOff, CATEGORY, DayOrWeek, Empty, Heading, More, post, Row } from "@/components/Lists";
 import type { TodayCalendar, TodayEvent } from "@/lib/calendar";
 import type { TaskView } from "@/lib/meetings-tasks";
 
@@ -12,9 +12,7 @@ interface Mail { threads: PendingMail[]; failed: string[] }
 
 const SHOWN = 5;            // rows per list before linking to the full page
 const OLD_WITHOUT_DATE = 14; // days
-const CONNECT_CALENDAR = "/api/mail/oauth/start?account=laura.celaya%40teamlabs.es&from=hoy";
 
-const CATEGORY: Record<string, string> = { "4o": "4º", COPSUP: "COP / SUP" };
 const NUMBERS = ["cero", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"];
 const count = (n: number) => NUMBERS[n] ?? String(n);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -102,7 +100,10 @@ export default function TodayPage() {
             {ready ? headline(dueLeft, late.filter((t) => !checked.has(t.task_id)).length, calendar, now) : failed ? "No he podido cargar tus tareas." : ""}
           </h1>
         </div>
-        <QuickTask onSaved={loadTasks} />
+        <div className="flex w-full flex-col gap-4 sm:w-72 sm:items-end">
+          <DayOrWeek />
+          <QuickTask onSaved={loadTasks} />
+        </div>
       </header>
 
       <div className="grid gap-x-13 gap-y-9 lg:grid-cols-[1.15fr_1fr]">
@@ -146,19 +147,7 @@ export default function TodayPage() {
 
 function Day({ calendar, now }: { calendar: TodayCalendar | null; now: number | null }) {
   if (!calendar || now === null) return <Empty>Cargando…</Empty>;
-  if (calendar.status === "not_connected") {
-    return (
-      <div className="border-t border-gray-200 pt-4">
-        <div className="rounded-2xl bg-indigo-50 px-5 py-5">
-          <p className="text-[15px] text-gray-700">Aquí verás tus reuniones de hoy y lo que hablasteis la última vez.</p>
-          <a href={CONNECT_CALENDAR} className="btn-primary mt-4">Conectar mi calendario</a>
-        </div>
-      </div>
-    );
-  }
-  if (calendar.status !== "ok") {
-    return <Empty>{calendar.status === "api_off" ? "Falta activar Google Calendar en el proyecto de Google Cloud." : "No se ha podido leer tu calendario."}</Empty>;
-  }
+  if (calendar.status !== "ok") return <CalendarOff status={calendar.status} />;
   if (calendar.events.length === 0) return <Empty>No tienes nada en la agenda.</Empty>;
   const timed = calendar.events.filter((e) => !e.all_day);
   const lastEnd = timed.reduce<TodayEvent | null>((a, b) => (a && Date.parse(a.end) >= Date.parse(b.end) ? a : b), null);
