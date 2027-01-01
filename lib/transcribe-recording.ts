@@ -59,11 +59,11 @@ export async function transcribeRecording(id: string): Promise<{ transcript: str
     });
   };
 
-  // Same free limits as turbo and fewer mistakes. Each model has its own limit, so if this
-  // one's is used up turbo still works. Don't add a "prompt" with a word list: on Laura's
-  // notes both models then skipped whole sentences.
-  let groqRes = await callWhisper("whisper-large-v3");
-  if (groqRes.status === 429) groqRes = await callWhisper("whisper-large-v3-turbo");
+  // Compared on 10 of Laura's notes (Jan 2027): large-v3 spells some names better, but it lost
+  // punctuation, broke accented words and skipped a sentence, so turbo goes first. A "prompt"
+  // with a word list made both skip sentences. Each has its own free limit, hence the fallback.
+  let groqRes = await callWhisper("whisper-large-v3-turbo");
+  if (groqRes.status === 429) groqRes = await callWhisper("whisper-large-v3");
 
   if (!groqRes.ok) {
     const raw = await groqRes.text();

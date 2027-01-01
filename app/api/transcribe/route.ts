@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
 
   const groqForm = new FormData();
   groqForm.append("file", file, (file as File).name ?? "audio.webm");
-  groqForm.append("model", "whisper-large-v3");
+  groqForm.append("model", "whisper-large-v3-turbo");
   groqForm.append("language", "es");
   groqForm.append("response_format", "text");
 
