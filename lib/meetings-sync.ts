@@ -1,4 +1,5 @@
 import { createClient, type Client } from "@libsql/client";
+import { isTct, type Digest } from "./meeting-digest";
 import { initDb } from "./meetings-store";
 
 // Daily Granola → Toolbox sync, run by the morning brief routine: it reads meetings
@@ -19,6 +20,22 @@ export interface IncomingMeeting {
   summaryMarkdown: string;
   participants?: string;
   url?: string;
+  digest?: Digest;
+}
+
+/** TCT sessions of the last 60 days still without minutes, and the Google Doc that holds them all. */
+export async function findMissingActas(): Promise<{ doc: string | null; meetings: { meeting_id: string; date: string }[] }> {
+  await initDb();
+  const client = db();
+  const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
+  const [rows, linked] = await Promise.all([
+    client.execute({ sql: "SELECT id, title, created_at FROM meetings WHERE acta_url = '' AND created_at > ? ORDER BY created_at DESC", args: [since] }),
+    client.execute("SELECT acta_url FROM meetings WHERE acta_url != '' ORDER BY created_at DESC LIMIT 1"),
+  ]);
+  return {
+    doc: linked.rows[0] ? String(linked.rows[0].acta_url).split("/edit")[0] : null,
+    meetings: rows.rows.filter((r) => isTct(String(r.title))).map((r) => ({ meeting_id: String(r.id), date: String(r.created_at) })),
+  };
 }
 
 // Also records the check as the latest sync, so days without new meetings
@@ -55,10 +72,10 @@ export async function saveMeetingsIfNew(meetings: IncomingMeeting[]): Promise<{
     });
     const meetingId = crypto.randomUUID();
     const res = await client.execute({
-      sql: `INSERT INTO meetings (id, granola_id, title, summary, summary_markdown, transcript_json, session_notes, created_at, synced_at, raw_json)
-            SELECT ?, ?, ?, '', ?, '', '', ?, ?, ?
+      sql: `INSERT INTO meetings (id, granola_id, title, summary, summary_markdown, transcript_json, session_notes, created_at, synced_at, raw_json, digest)
+            SELECT ?, ?, ?, '', ?, '', '', ?, ?, ?, ?
             WHERE NOT EXISTS (SELECT 1 FROM meetings WHERE granola_id = ?)`,
-      args: [meetingId, m.granolaId, m.title, m.summaryMarkdown, m.createdAt, syncedAt, raw, m.granolaId],
+      args: [meetingId, m.granolaId, m.title, m.summaryMarkdown, m.createdAt, syncedAt, raw, m.digest ? JSON.stringify(m.digest) : "", m.granolaId],
     });
     if (res.rowsAffected) added.push({ granola_id: m.granolaId, meeting_id: meetingId });
     else skipped.push(m.granolaId);

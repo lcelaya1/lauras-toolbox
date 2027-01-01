@@ -2,10 +2,11 @@ import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { MCP_SCOPE, mcpResource } from "@/lib/auth/config";
 import { verifyAccessToken } from "@/lib/auth/store";
 import { z } from "zod";
-import { listMeetings, type Task } from "@/lib/meetings-store";
+import { listMeetings, updateActa, updateDigest, type Task } from "@/lib/meetings-store";
 import { addStandaloneTask, addTasks, deleteTask, listTasks, restoreTask, setDueDate, setTaskDone, updateTask } from "@/lib/meetings-tasks";
 import { listRecordings } from "@/lib/blob-store";
-import { findUnsavedMeetings, saveMeetingsIfNew } from "@/lib/meetings-sync";
+import { asDigest, isActaUrl } from "@/lib/meeting-digest";
+import { findMissingActas, findUnsavedMeetings, saveMeetingsIfNew } from "@/lib/meetings-sync";
 import { getPendingThreads, getRecentlyReplied, getThread, listAccounts, searchMail } from "@/lib/mail";
 import { LIMITS } from "@/lib/mail/common";
 
@@ -28,6 +29,8 @@ const handler = createMcpHandler(
           id: m.id,
           title: m.title,
           date: m.createdAt,
+          has_digest: !!m.digest,
+          acta_url: m.actaUrl,
           preview: (m.summaryMarkdown || m.summary)
             .slice(0, 150)
             .replace(/\n/g, " ")
@@ -72,6 +75,8 @@ const handler = createMcpHandler(
               attendees,
               notes: m.summaryMarkdown || m.summary,
               sessionNotes: m.sessionNotes || null,
+              digest: m.digest,
+              acta_url: m.actaUrl,
             }, null, 2),
           }],
         };
@@ -302,20 +307,65 @@ ${CATEGORY_HELP}`,
       },
     );
 
+    // ── What Claude adds to a meeting ─────────────────────────────────────
+
+    const DIGEST = {
+      key_points: z.array(z.string().min(3).max(400)).min(1).max(6)
+        .describe("The 3 to 5 things that matter most from the meeting: decisions, dates, rules, changes. Full sentences in Spanish, plain and specific, each understandable without the notes. Only what the notes say."),
+      others: z.array(z.object({
+        who: z.string().min(1).max(120).describe('Who has to do it, as named in the notes, e.g. "Luis y Cami" or "Todo el equipo"'),
+        tasks: z.array(z.string().min(3).max(400)).min(1).max(10),
+      })).max(20).default([])
+        .describe("What other people took on, grouped by person, in Spanish. Never Laura's own tasks (those go in save_tasks). Empty if nobody else took anything on."),
+    };
+
+    server.registerTool(
+      "save_meeting_digest",
+      {
+        title: "Save Meeting Digest",
+        description: "Write what Laura sees first in a meeting: its main points and what the others have to do. Replaces the previous digest of that meeting; notes and tasks are not touched. For new meetings, give key_points and others directly in save_meetings instead.",
+        inputSchema: { meeting_id: z.string().describe("Toolbox meeting ID"), ...DIGEST },
+      },
+      async ({ meeting_id, key_points, others }) => {
+        const digest = asDigest({ points: key_points, others });
+        if (!digest) return taskError({ error: "Invalid digest." });
+        return await updateDigest(meeting_id, digest)
+          ? { content: [{ type: "text" as const, text: JSON.stringify({ ok: true, meeting_id }) }] }
+          : taskError({ error: `Meeting ${meeting_id} not found.` });
+      },
+    );
+
+    server.registerTool(
+      "set_meeting_acta",
+      {
+        title: "Link Meeting Minutes",
+        description: "Link a TCT 4º session to its minutes (acta) in Google Docs, shown as «Abrir el acta». All minutes are in one document with a tab for each session, titled ACTA TCT and the date: link the tab whose date is the day of the meeting, as https://docs.google.com/document/d/<doc>/edit?tab=<tab id>. Never link a tab of another day. Pass url null to remove the link.",
+        inputSchema: { meeting_id: z.string().describe("Toolbox meeting ID"), url: z.string().max(300).nullable() },
+      },
+      async ({ meeting_id, url }) => {
+        if (url !== null && !isActaUrl(url)) return taskError({ error: "url must be a Google Docs document link." });
+        return await updateActa(meeting_id, url)
+          ? { content: [{ type: "text" as const, text: JSON.stringify({ ok: true, meeting_id, url }) }] }
+          : taskError({ error: `Meeting ${meeting_id} not found.` });
+      },
+    );
+
     // ── Granola sync ──────────────────────────────────────────────────────
 
     server.registerTool(
       "find_unsaved_meetings",
       {
         title: "Find Unsaved Meetings",
-        description: "Given Granola meeting IDs (UUIDs from the Granola connector's list_meetings), return the ones not yet saved in the Toolbox. Use before fetching full meeting details, so only new meetings are fetched and saved. Calling it also records that the daily sync ran.",
+        description: `Given Granola meeting IDs (UUIDs from the Granola connector's list_meetings), return the ones not yet saved in the Toolbox. Use before fetching full meeting details, so only new meetings are fetched and saved. Calling it also records that the daily sync ran.
+Also returns tct_without_acta: recent TCT 4º sessions with no minutes linked yet, and the Google Doc that holds the minutes. If a Google Docs connector is available, look there for the tab of each date and link it with set_meeting_acta; if the tab does not exist yet, leave it for another day.`,
         inputSchema: {
           granola_ids: z.array(z.string().min(1).max(100)).max(200).describe("Granola meeting IDs"),
         },
       },
       async ({ granola_ids }) => {
         const unsaved = await findUnsavedMeetings(granola_ids);
-        return { content: [{ type: "text" as const, text: JSON.stringify({ unsaved }, null, 2) }] };
+        const actas = await findMissingActas();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ unsaved, tct_without_acta: actas.meetings, actas_doc: actas.doc }, null, 2) }] };
       },
     );
 
@@ -324,7 +374,8 @@ ${CATEGORY_HELP}`,
       {
         title: "Save Meetings",
         description: `Save Granola meetings into the Toolbox. Insert-only: meetings whose granola_id already exists are skipped and never modified. Returns the new Toolbox meeting_id for each added meeting (use it with save_tasks).
-Copy title and summary_markdown exactly as returned by the Granola connector's get_meetings (decode HTML entities like &amp; and &lt; to plain characters). Do not rewrite or summarise.`,
+Copy title and summary_markdown exactly as returned by the Granola connector's get_meetings (decode HTML entities like &amp; and &lt; to plain characters). Do not rewrite or summarise those two.
+Also write key_points and others for each meeting, from its summary: they are what Laura sees first when opening it.`,
         inputSchema: {
           meetings: z.array(z.object({
             granola_id: z.string().min(1).max(100).describe("Granola meeting UUID"),
@@ -333,6 +384,8 @@ Copy title and summary_markdown exactly as returned by the Granola connector's g
             summary_markdown: z.string().max(100_000).describe("The meeting's full Granola summary, verbatim"),
             participants: z.string().max(5_000).optional().describe("Known participants, as listed by Granola"),
             url: z.string().url().max(500).optional().describe("Granola note URL"),
+            key_points: DIGEST.key_points.optional(),
+            others: DIGEST.others,
           })).min(1).max(20),
         },
       },
@@ -344,6 +397,7 @@ Copy title and summary_markdown exactly as returned by the Granola connector's g
           summaryMarkdown: m.summary_markdown,
           participants: m.participants,
           url: m.url,
+          digest: m.key_points ? asDigest({ points: m.key_points, others: m.others }) ?? undefined : undefined,
         })));
         return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
       },

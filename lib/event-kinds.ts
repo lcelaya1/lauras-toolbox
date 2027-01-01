@@ -1,15 +1,15 @@
 import { blockOfMeeting } from "./blocks";
 
-// What each calendar event is about, with Laura's colours (the ones of her Google Calendar, softer).
+// What each calendar event is about, with Laura's colours (the ones of her Google Calendar, softer). The dot is the same colour, stronger.
 
 export const KINDS = {
-  cuarto: { name: "4º", color: "#f4e08f" },
-  fg: { name: "Future Game", color: "#f6bd8e" },
-  cop: { name: "COP", color: "#c3b0e6" },
-  sup: { name: "SUP", color: "#c0dca6" },
-  incubacion: { name: "Incubación y aceleración", color: "#bcd8ef" },
-  otros: { name: "Otros", color: "#dedee1" },
-  personal: { name: "Personal", color: "#f09d98" },
+  cuarto: { name: "4º", color: "#f4e08f", dot: "#d9b93a" },
+  fg: { name: "Future Game", color: "#f6bd8e", dot: "#e0935a" },
+  cop: { name: "COP", color: "#c3b0e6", dot: "#a08fc8" },
+  sup: { name: "SUP", color: "#c0dca6", dot: "#8db36c" },
+  incubacion: { name: "Incubación y aceleración", color: "#bcd8ef", dot: "#6fa3cc" },
+  otros: { name: "Otros", color: "#dedee1", dot: "#b3b4b9" },
+  personal: { name: "Personal", color: "#f09d98", dot: "#d9716b" },
 };
 export type Kind = keyof typeof KINDS;
 export const isKind = (s: string): s is Kind => Object.hasOwn(KINDS, s);

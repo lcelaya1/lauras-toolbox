@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { removeMeeting, updateTranscript, updateSessionNotes, updateNotes, type TaskCategory } from "@/lib/meetings-store";
+import { removeMeeting, updateTranscript, updateSessionNotes, updateNotes, updateDigest, updateActa, type TaskCategory } from "@/lib/meetings-store";
+import { asDigest, isActaUrl } from "@/lib/meeting-digest";
 import { addMeetingTask, ensureTaskIds } from "@/lib/meetings-tasks";
 
 const CATEGORIES: TaskCategory[] = ["FG", "COPSUP", "VEN", "4o", "WF", "CF", "OPS", "PFGs", "TiB"];
@@ -21,6 +22,13 @@ export async function PATCH(
   if (typeof body.summaryMarkdown === "string") {
     await updateNotes(id, body.summaryMarkdown);
     return NextResponse.json({ ok: true });
+  }
+  if (body.digest !== undefined || body.actaUrl !== undefined) {
+    const digest = body.digest === undefined ? null : asDigest(body.digest);
+    if (body.digest !== undefined && !digest) return NextResponse.json({ error: "Invalid digest" }, { status: 400 });
+    if (body.actaUrl !== undefined && body.actaUrl !== null && !isActaUrl(body.actaUrl)) return NextResponse.json({ error: "Invalid actaUrl" }, { status: 400 });
+    const saved = (!digest || await updateDigest(id, digest)) && (body.actaUrl === undefined || await updateActa(id, body.actaUrl));
+    return saved ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Meeting not found" }, { status: 404 });
   }
   // Tasks are changed one at a time (here and in /api/tasks/*), never as a whole list,
   // so an open page can't overwrite changes made meanwhile by Claude or another tab.

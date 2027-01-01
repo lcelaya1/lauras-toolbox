@@ -2,19 +2,23 @@
 
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icons";
+import { dayName, todayInMadrid } from "@/lib/agenda";
+import { kindOfMeeting, KINDS } from "@/lib/event-kinds";
 import type { MeetingMeta, Task, TaskCategory } from "@/lib/meetings-store";
 
 // Deleted tasks stay in the stored list (so saves keep them restorable) but are never shown.
 const liveTasks = (tasks: Task[]) => tasks.filter((t) => !t.deletedAt);
 
+const pending = (m: MeetingMeta) => liveTasks(m.tasks).filter((t) => !t.done).length;
+
 const CATEGORY_LABELS: Record<TaskCategory, string> = {
   FG:     "Future Game",
   COPSUP: "COP / SUP",
   VEN:    "Ventures",
-  "4o":   "4o",
+  "4o":   "4º",
   WF:     "Workshop Fundamentals",
   CF:     "Cashflow Fundamentals",
-  OPS:    "Operations",
+  OPS:    "Operaciones",
   PFGs:   "PFGs",
   TiB:    "Tech in Biz",
 };
@@ -28,16 +32,15 @@ function formatDate(iso: string) {
   });
 }
 
-function formatDateShort(iso: string) {
-  return new Date(iso).toLocaleDateString("es-ES", {
-    day: "numeric", month: "short", year: "numeric",
-  });
-}
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-function summaryPreview(text: string, maxLen = 80) {
-  if (!text) return "Sin resumen";
-  const plain = text.replace(/^#+\s*/gm, "").replace(/^[-*]\s*/gm, "").trim();
-  return plain.length > maxLen ? plain.slice(0, maxLen).trimEnd() + "…" : plain;
+/** "16 de diciembre", with the year only when it is from long ago. */
+function formatDay(iso: string, weekday = false) {
+  const old = Date.now() - new Date(iso).getTime() > 330 * 86_400_000;
+  return capital(new Date(iso).toLocaleDateString("es-ES", {
+    day: "numeric", month: "long", timeZone: "Europe/Madrid",
+    ...(weekday && { weekday: "long" }), ...(old && { year: "numeric" }),
+  }));
 }
 
 // Renders Granola's markdown (### headings, - bullets, nested bullets)
@@ -129,7 +132,7 @@ export default function MeetingsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"tareas" | "notas">("tareas");
+  const [notesOpen, setNotesOpen] = useState(false);
   const [editingNotes, setEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
@@ -142,11 +145,9 @@ export default function MeetingsPage() {
   const [editingTask, setEditingTask] = useState<{ meetingId: string; index: number } | null>(null);
   const [editingTaskText, setEditingTaskText] = useState("");
   const cancelTaskEditRef = useRef(false);
-  const [categoryDropdown, setCategoryDropdown] = useState<{ meetingId: string; index: number } | null>(null);
   const [addingTask, setAddingTask] = useState(false);
   const [newTaskText, setNewTaskText] = useState("");
   const [newTaskCategory, setNewTaskCategory] = useState<TaskCategory>("OPS");
-  const [showCategoryPickerForNew, setShowCategoryPickerForNew] = useState(false);
 
   useEffect(() => {
     if (selectedId) localStorage.setItem("meetings_selected_id", selectedId);
@@ -165,7 +166,7 @@ export default function MeetingsPage() {
       alert("No se pudo copiar al portapapeles. Asegúrate de dar permiso al navegador.");
       return;
     }
-    showReminderStatus("📋 Copiado — abriendo Shortcuts…");
+    showReminderStatus("Copiado. Abriendo Atajos…");
     window.open(`shortcuts://run-shortcut?name=${encodeURIComponent(name)}`, "_self");
   }
 
@@ -291,7 +292,6 @@ export default function MeetingsPage() {
   }
 
   function handleUpdateTaskCategory(meetingId: string, index: number, category: TaskCategory) {
-    setCategoryDropdown(null);
     return changeTask(meetingId, index, (t) => ({ ...t, category }),
       (t) => postTask("update", { taskId: t.id, category }));
   }
@@ -321,6 +321,20 @@ export default function MeetingsPage() {
       (t) => postTask("update", { taskId: t.id, text }));
   }
 
+  // On the Mac itself reminders are created directly; on the web, through a shortcut and the clipboard.
+  async function remind(link: string, shortcut: string) {
+    const { payload } = await (await fetch(link)).json();
+    if (window.location.hostname !== "localhost") return openShortcut(shortcut, payload);
+    const local = await fetch("/api/tasks/send-to-reminders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload,
+    });
+    if (local.ok) return showReminderStatus("Añadido a Recordatorios");
+    const err = await local.json().catch(() => ({}));
+    alert(`No se pudo enviar a Recordatorios.\n\n${err.detail ?? err.error ?? "Error desconocido"}`);
+  }
+
   const selected = meetings.find((m) => m.id === selectedId) ?? null;
 
   // Parse attendees from rawJson
@@ -337,14 +351,20 @@ export default function MeetingsPage() {
     } catch { /* ignore */ }
   }
 
+  // Pending first; each keeps its place in the stored list, which the handlers use.
+  const tasks = (selected?.tasks ?? []).map((task, index) => ({ task, index }))
+    .filter(({ task }) => !task.deletedAt)
+    .sort((a, b) => Number(a.task.done) - Number(b.task.done));
+  const others = selected?.digest?.others ?? [];
+
   return (
     <div className="flex h-full">
 
       {/* ── Left panel ── */}
-      <div className={`${adding || selected ? "hidden md:flex" : "flex"} w-full md:w-72 shrink-0 md:border-r border-gray-100 flex-col`}>
+      <div className={`${adding || selected ? "hidden md:flex" : "flex"} w-full md:w-80 shrink-0 md:border-r border-gray-100 flex-col`}>
         <div className="px-5 pt-6 pb-3 flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h1 className="page-title !text-[26px]">Mis reuniones</h1>
+            <h1 className="page-title !text-[26px]">Reuniones</h1>
             {lastSyncedAt ? (
               <p
                 className={`text-xs mt-0.5 ${syncIsLate(lastSyncedAt) ? "text-amber-600" : "text-gray-400"}`}
@@ -383,17 +403,17 @@ export default function MeetingsPage() {
             meetings.map((m) => (
               <button
                 key={m.id}
-                onClick={() => { setSelectedId(m.id); setConfirming(null); setEditingNotes(false); setAdding(false); setActiveTab("tareas"); setAddingTask(false); setNewTaskText(""); }}
+                onClick={() => { setSelectedId(m.id); setConfirming(null); setEditingNotes(false); setAdding(false); setNotesOpen(false); setAddingTask(false); setNewTaskText(""); }}
                 className={`list-row
                   ${selectedId === m.id ? "list-row-active" : ""}`}
               >
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-gray-900 truncate">{m.title}</p>
-                  <p className="text-xs text-gray-400 mt-0.5">{formatDateShort(m.createdAt)}</p>
+                <span aria-hidden="true" className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ background: KINDS[kindOfMeeting(m.title)].dot }} />
+                <div className="min-w-0 flex-1">
+                  <p className={`line-clamp-2 text-[15px] leading-snug text-gray-900 ${selectedId === m.id ? "font-medium" : ""}`}>{m.title}</p>
+                  <p className="mt-0.5 text-[13px] text-gray-600">
+                    {formatDay(m.createdAt)}{pending(m) > 0 && ` · ${pending(m)} ${pending(m) === 1 ? "tarea" : "tareas"}`}
+                  </p>
                 </div>
-                {liveTasks(m.tasks).some(t => !t.done) && (
-                  <span className="shrink-0 mt-1 w-2 h-2 rounded-full bg-indigo-400" title="Tiene tareas pendientes" />
-                )}
               </button>
             ))
           )}
@@ -419,7 +439,7 @@ export default function MeetingsPage() {
         {adding ? (
           <div className="flex-1 overflow-y-auto px-5 md:px-8 py-6 max-w-xl">
             <button onClick={() => setAdding(false)} className="mb-4 flex items-center gap-1 text-sm text-gray-600 md:hidden">
-              <Icon name="back" className="-ml-1.5 h-5 w-5" /> Mis reuniones
+              <Icon name="back" className="-ml-1.5 h-5 w-5" /> Reuniones
             </button>
             <h2 className="detail-title mb-5">Nueva reunión</h2>
             <div className="flex flex-col gap-4">
@@ -480,373 +500,215 @@ export default function MeetingsPage() {
           </div>
         ) : (
           <>
-            {/* Header */}
-            <div className="px-5 md:px-8 pt-6 pb-4 flex items-start gap-2 shrink-0">
-              <button onClick={() => setSelectedId(null)} aria-label="Volver a la lista" className="-ml-2 shrink-0 p-1 text-gray-500 md:hidden">
-                <Icon name="back" />
-              </button>
+          {reminderStatus && (
+            <p role="status" className="mx-5 mt-4 shrink-0 rounded-xl bg-indigo-50 px-4 py-2.5 text-sm font-medium text-indigo-700 md:mx-10">{reminderStatus}</p>
+          )}
+          <article key={selected.id} className="flex-1 overflow-y-auto px-5 py-6 md:px-10 md:py-9">
+            <div className="max-w-[780px]">
+            <button onClick={() => setSelectedId(null)} className="mb-4 flex items-center gap-1 text-sm text-gray-600 md:hidden">
+              <Icon name="back" className="-ml-1.5 h-5 w-5" /> Reuniones
+            </button>
 
-              <div className="min-w-0 flex-1">
-                <h2 className="detail-title leading-snug">{selected.title}</h2>
-                <p className="text-xs text-gray-400 mt-0.5">{formatDate(selected.createdAt)}</p>
-              </div>
-              <button
-                onClick={() => handleDelete(selected.id)}
-                className={`shrink-0 ${confirming === selected.id ? "btn-danger" : "btn"}`}
-              >
-                {confirming === selected.id ? "¿Segura?" : "Eliminar"}
-              </button>
+            <p className="mb-1 text-[15px] text-gray-600">{formatDay(selected.createdAt, true)}</p>
+            <div className="mb-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              <h2 className="min-w-0 font-serif text-[28px] leading-[1.15] tracking-tight text-gray-900 md:text-[34px]">{selected.title}</h2>
+              {selected.actaUrl && (
+                <a href={selected.actaUrl} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-indigo-200 px-[18px] text-[15px] font-medium text-indigo-700 transition-colors hover:bg-indigo-50">
+                  Abrir el acta
+                </a>
+              )}
             </div>
 
-            {/* Tabs bar */}
-            <div className="mx-5 md:mx-8 border-b border-gray-200 flex gap-6 shrink-0">
-              {(["tareas", "notas"] as const).map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => { setActiveTab(tab); setEditingNotes(false); }}
-                  className={`pb-2 pt-1 font-serif text-lg transition-colors border-b-2 -mb-px
-                    ${activeTab === tab
-                      ? "border-indigo-600 text-gray-900"
-                      : "border-transparent text-gray-400 hover:text-gray-600"}`}
-                >
-                  {tab === "tareas" && liveTasks(selected.tasks).length > 0
-                    ? `Tareas (${liveTasks(selected.tasks).filter(t => t.done).length}/${liveTasks(selected.tasks).length})`
-                    : tab === "tareas" ? "Tareas" : "Notas"}
-                </button>
-              ))}
-            </div>
-
-            {/* Reminder status toast */}
-            {reminderStatus && (
-              <div className="mx-8 mt-3 px-4 py-2.5 rounded-xl bg-green-50 border border-green-100 text-sm text-green-700 font-medium shrink-0">
-                {reminderStatus}
-              </div>
+            {selected.digest && (
+              <section className="mb-8 rounded-[20px] bg-indigo-50 px-5 pb-3 pt-5 md:px-[26px]">
+                <h3 className="mb-3 font-serif text-2xl text-gray-900">Lo principal</h3>
+                <ol>
+                  {selected.digest.points.map((point, i) => (
+                    <li key={i} className="flex gap-4 border-t border-indigo-200/70 py-3">
+                      <span aria-hidden="true" className="w-4 shrink-0 font-serif text-[22px] leading-[1.2] text-indigo-600 lining-nums">{i + 1}</span>
+                      <span className="flex-1 text-[17px] leading-[1.42] text-gray-900">{point}</span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
             )}
 
-            {/* Body */}
-            <div className="flex-1 overflow-y-auto px-5 md:px-8 py-6 flex flex-col gap-6">
-
-              {/* Attendees — always visible */}
-              {attendees.length > 0 && (
-                <div>
-                  <p className="label mb-2">Asistentes</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {attendees.map((name) => (
-                      <span key={name} className="text-xs px-2.5 py-1 rounded-full border border-gray-200 text-gray-700">
-                        {name}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Tasks tab */}
-              {activeTab === "tareas" && (
-                <div>
-                  {liveTasks(selected.tasks).length === 0 ? (
-                    <p className="text-sm text-gray-400 italic">
-                      {selected.summaryMarkdown
-                        ? "No hay tareas asignadas a ti en esta reunión."
-                        : "No hay tareas todavía. Pídele a Claude que extraiga las tareas de esta reunión."}
-                    </p>
-                  ) : (<>
-                  {liveTasks(selected.tasks).some(t => !t.done) && (
-                    <div className="mb-4">
-                      <button
-                        onClick={async () => {
-                          const res = await fetch(`/api/tasks/all-reminder-links?meetingId=${selected.id}`);
-                          const { payload, count } = await res.json();
-                          if (count === 0) return;
-                          const tasks = (JSON.parse(payload) as { tasks: { name: string; notes: string }[] }).tasks;
-
-                          if (window.location.hostname === "localhost") {
-                            // Local: osascript creates date-only reminders directly
-                            const local = await fetch("/api/tasks/send-to-reminders", {
-                              method: "POST",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ tasks }),
-                            });
-                            if (local.ok) {
-                              showReminderStatus(`✓ ${tasks.length} recordatorio${tasks.length !== 1 ? "s" : ""} añadido${tasks.length !== 1 ? "s" : ""}`);
-                            } else {
-                              const err = await local.json().catch(() => ({}));
-                              alert(`No se pudieron enviar a Reminders.\n\n${err.detail ?? err.error ?? "Error desconocido"}`);
-                            }
-                          } else {
-                            // Vercel: clipboard → Shortcuts
-                            await openShortcut("Añadir todas a Reminders", payload);
-                          }
-                        }}
-                        className="btn"
-                      >
-                        <Icon name="bell" className="w-4 h-4" />
-                        Enviar todas a Reminders ({liveTasks(selected.tasks).filter(t => !t.done).length})
-                      </button>
-                    </div>
+            <div className={`mb-7 grid gap-x-10 gap-y-8 ${others.length ? "lg:grid-cols-2" : ""}`}>
+              <section className="min-w-0">
+                <div className="mb-2 flex items-baseline justify-between gap-3">
+                  <h3 className="font-serif text-[22px] text-gray-900">Tus tareas</h3>
+                  {tasks.length > 0 && (
+                    <span className="text-[13px] text-gray-500">{pending(selected) === 0 ? "Todas hechas" : pending(selected) === 1 ? "Queda 1" : `Quedan ${pending(selected)}`}</span>
                   )}
-                  {(() => {
-                    const grouped = new Map<string, { task: Task; index: number }[]>();
-                    selected.tasks.forEach((task, i) => {
-                      if (task.deletedAt) return;
-                      const cat = task.category ?? "OPS";
-                      if (!grouped.has(cat)) grouped.set(cat, []);
-                      grouped.get(cat)!.push({ task, index: i });
-                    });
-                    const orderedKeys = [
-                      ...CATEGORY_ORDER.filter((c) => grouped.has(c)),
-                      ...[...grouped.keys()].filter((c) => !CATEGORY_ORDER.includes(c as TaskCategory)),
-                    ];
+                </div>
+                {tasks.length === 0 && <p className="border-t border-gray-200 py-3 text-[15px] text-gray-500">Ninguna en esta reunión.</p>}
+                <ul>
+                  {tasks.map(({ task, index }) => {
+                    const category = task.category ?? "OPS";
+                    const editing = editingTask?.meetingId === selected.id && editingTask.index === index;
                     return (
-                      <div className="flex flex-col gap-5">
-                        {orderedKeys.map((cat) => (
-                          <div key={cat}>
-                            <p className="label mb-2">
-                              {CATEGORY_LABELS[cat as TaskCategory] ?? cat}
-                            </p>
-                            <ul className="flex flex-col gap-1.5">
-                              {grouped.get(cat)!.map(({ task, index: i }) => (
-                                <li key={i} className="group flex items-start gap-2.5">
-                                  <button
-                                    onClick={() => handleToggleTask(selected.id, i)}
-                                    className={`mt-[3px] w-[18px] h-[18px] shrink-0 rounded-full border transition-colors flex items-center justify-center
-                                      ${task.done
-                                        ? "bg-indigo-600 border-indigo-600"
-                                        : "border-gray-400 hover:border-indigo-600 bg-white"}`}
-                                  >
-                                    {task.done && (
-                                      <Icon name="tick" className="w-2.5 h-2.5 text-white" />
-                                    )}
-                                  </button>
-                                  {editingTask?.meetingId === selected.id && editingTask?.index === i ? (
-                                    <>
-                                      <span className="text-sm font-medium text-gray-500 shrink-0 py-0.5 leading-snug">{cat}</span>
-                                      <textarea
-                                        autoFocus
-                                        rows={1}
-                                        value={editingTaskText}
-                                        ref={(el) => { if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; } }}
-                                        onChange={(e) => {
-                                          setEditingTaskText(e.target.value);
-                                          e.target.style.height = "auto";
-                                          e.target.style.height = e.target.scrollHeight + "px";
-                                        }}
-                                        onKeyDown={(e) => {
-                                          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSaveTaskEdit(selected.id, i); }
-                                          if (e.key === "Escape") { cancelTaskEditRef.current = true; setEditingTask(null); }
-                                        }}
-                                        onBlur={() => {
-                                          if (cancelTaskEditRef.current) { cancelTaskEditRef.current = false; return; }
-                                          handleSaveTaskEdit(selected.id, i);
-                                        }}
-                                        className="flex-1 min-w-0 text-sm text-gray-800 border-b border-indigo-400 outline-none bg-transparent py-0.5 resize-none overflow-hidden leading-snug"
-                                      />
-                                    </>
-                                  ) : (
-                                    <>
-                                      {/* Category label with dropdown */}
-                                      <span className="relative shrink-0">
-                                        {task.done ? (
-                                          <span className="text-sm font-medium text-gray-500">{cat}</span>
-                                        ) : (
-                                          <>
-                                            <button
-                                              onClick={(e) => { e.stopPropagation(); setCategoryDropdown(categoryDropdown?.index === i && categoryDropdown?.meetingId === selected.id ? null : { meetingId: selected.id, index: i }); }}
-                                              className="text-sm font-medium text-gray-500 hover:text-indigo-500 transition-colors"
-                                            >
-                                              {cat}
-                                            </button>
-                                            {categoryDropdown?.meetingId === selected.id && categoryDropdown?.index === i && (
-                                              <>
-                                                <div className="fixed inset-0 z-[5]" onClick={() => setCategoryDropdown(null)} />
-                                                <div className="absolute left-0 top-5 z-10 bg-white border border-gray-200 rounded-xl shadow-lg py-1 w-48">
-                                                  {CATEGORY_ORDER.map((c) => (
-                                                    <button
-                                                      key={c}
-                                                      onClick={() => handleUpdateTaskCategory(selected.id, i, c)}
-                                                      className={`w-full text-left px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-indigo-50
-                                                        ${c === (task.category ?? "OPS") ? "text-indigo-600" : "text-gray-600"}`}
-                                                    >
-                                                      {c}
-                                                    </button>
-                                                  ))}
-                                                </div>
-                                              </>
-                                            )}
-                                          </>
-                                        )}
-                                      </span>
-                                      {/* Task text */}
-                                      <span
-                                        onClick={() => { if (!task.done) { setEditingTask({ meetingId: selected.id, index: i }); setEditingTaskText(task.text); } }}
-                                        className={`flex-1 text-sm leading-snug mt-[2px] ${task.done ? "text-gray-400" : "text-gray-800 cursor-text hover:text-indigo-700"}`}
-                                      >
-                                        <span className={task.done ? "line-through" : ""}>{task.text}</span>
-                                        {task.done && task.doneBy === "claude" && (
-                                          <span className="block mt-0.5 text-xs text-indigo-500 no-underline" title={task.doneEvidence}>
-                                            ✓ Marcada por Claude{task.doneEvidence ? `: ${task.doneEvidence}` : ""}
-                                          </span>
-                                        )}
-                                      </span>
-                                    </>
-                                  )}
-                                  {!task.done && <button
-                                    onClick={async () => {
-                                      const params = new URLSearchParams({
-                                        taskId: task.id,
-                                        meetingId: selected.id,
-                                        name: `${cat} - ${task.text}`,
-                                      });
-                                      const linkRes = await fetch(`/api/tasks/reminder-link?${params}`);
-                                      const { payload } = await linkRes.json();
-                                      const parsed = JSON.parse(payload);
-
-                                      if (window.location.hostname === "localhost") {
-                                        // Local: osascript creates date-only reminder directly
-                                        const local = await fetch("/api/tasks/send-to-reminders", {
-                                          method: "POST",
-                                          headers: { "Content-Type": "application/json" },
-                                          body: JSON.stringify({ name: parsed.name, notes: parsed.notes }),
-                                        });
-                                        if (local.ok) {
-                                          showReminderStatus("✓ Recordatorio añadido");
-                                        } else {
-                                          const err = await local.json().catch(() => ({}));
-                                          alert(`No se pudo enviar a Reminders.\n\n${err.detail ?? err.error ?? "Error desconocido"}`);
-                                        }
-                                      } else {
-                                        // Vercel: clipboard → Shortcuts
-                                        await openShortcut("Añadir a Reminders", payload);
-                                      }
-                                    }}
-                                    className="md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-gray-400 hover:text-indigo-600 mt-0.5 shrink-0"
-                                    title="Enviar a Reminders"
-                                  >
-                                    <Icon name="bell" className="w-4 h-4" />
-                                  </button>}
-                                  <button
-                                    onClick={() => handleDeleteTask(selected.id, i)}
-                                    className="md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-gray-400 hover:text-red-600 mt-0.5 shrink-0"
-                                    title="Eliminar tarea"
-                                  >
-                                    <Icon name="trash" className="w-4 h-4" />
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
+                      <li key={task.id ?? index} className="group flex items-start gap-3 border-t border-gray-200 py-3">
+                        <input type="checkbox" className="check mt-0.5 !h-[21px] !w-[21px]" checked={task.done} aria-label={task.text}
+                          onChange={() => handleToggleTask(selected.id, index)} />
+                        <div className="min-w-0 flex-1">
+                          {editing ? (
+                            <textarea
+                              autoFocus
+                              rows={1}
+                              value={editingTaskText}
+                              aria-label="Texto de la tarea"
+                              ref={grow}
+                              onChange={(e) => { setEditingTaskText(e.target.value); grow(e.target); }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSaveTaskEdit(selected.id, index); }
+                                if (e.key === "Escape") { cancelTaskEditRef.current = true; setEditingTask(null); }
+                              }}
+                              onBlur={() => {
+                                if (cancelTaskEditRef.current) { cancelTaskEditRef.current = false; return; }
+                                handleSaveTaskEdit(selected.id, index);
+                              }}
+                              className="w-full resize-none overflow-hidden border-b border-indigo-400 bg-transparent text-base leading-snug text-gray-900 outline-none"
+                            />
+                          ) : task.done ? (
+                            <p className="text-base leading-snug text-gray-500 line-through">{task.text}</p>
+                          ) : (
+                            <button onClick={() => { setEditingTask({ meetingId: selected.id, index }); setEditingTaskText(task.text); }}
+                              title="Editar" className="block text-left text-base leading-snug text-gray-900 hover:text-indigo-700">{task.text}</button>
+                          )}
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] text-gray-600">
+                            {task.done
+                              ? <span>{task.doneBy === "claude" ? `Marcada por Claude${task.doneEvidence ? `: ${task.doneEvidence}` : ""}` : "Hecha"}</span>
+                              : <>
+                                  {task.dueDate && <><span>{capital(dayName(task.dueDate, todayInMadrid()))}</span><span aria-hidden="true">·</span></>}
+                                  <CategoryMenu value={category} onChange={(c) => handleUpdateTaskCategory(selected.id, index, c)} />
+                                </>}
                           </div>
-                        ))}
-                      </div>
+                        </div>
+                        <div className="flex shrink-0 gap-2 pt-0.5 transition-opacity focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
+                          {!task.done && (
+                            <button title="Enviar a Recordatorios" aria-label="Enviar a Recordatorios" className="text-gray-400 hover:text-indigo-600"
+                              onClick={() => remind(`/api/tasks/reminder-link?${new URLSearchParams({ taskId: task.id, meetingId: selected.id, name: `${category} - ${task.text}` })}`, "Añadir a Reminders")}>
+                              <Icon name="bell" className="h-4 w-4" />
+                            </button>
+                          )}
+                          <button title="Eliminar tarea" aria-label="Eliminar tarea" className="text-gray-400 hover:text-red-600" onClick={() => handleDeleteTask(selected.id, index)}>
+                            <Icon name="trash" className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </li>
                     );
-                  })()}
-                  </>
-                  )}
-
-                  {/* Add task */}
-                  {addingTask ? (
-                    <div className="flex items-start gap-2.5 mt-3">
-                      <div className="mt-[3px] w-[18px] h-[18px] shrink-0 rounded-full border border-gray-300" />
-                      <span className="relative shrink-0">
-                        <button
-                          onClick={() => setShowCategoryPickerForNew(!showCategoryPickerForNew)}
-                          className="text-sm font-medium text-gray-500 hover:text-indigo-500 transition-colors"
-                        >
-                          {newTaskCategory}
-                        </button>
-                        {showCategoryPickerForNew && (
-                          <>
-                            <div className="fixed inset-0 z-[5]" onClick={() => setShowCategoryPickerForNew(false)} />
-                            <div className="absolute left-0 top-5 z-10 bg-white border border-gray-200 rounded-xl shadow-lg py-1 w-48">
-                              {CATEGORY_ORDER.map((c) => (
-                                <button
-                                  key={c}
-                                  onClick={() => { setNewTaskCategory(c); setShowCategoryPickerForNew(false); }}
-                                  className={`w-full text-left px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-indigo-50
-                                    ${c === newTaskCategory ? "text-indigo-600" : "text-gray-600"}`}
-                                >
-                                  {c}
-                                </button>
-                              ))}
-                            </div>
-                          </>
-                        )}
-                      </span>
-                      <textarea
-                        autoFocus
-                        rows={1}
-                        value={newTaskText}
-                        ref={(el) => { if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; } }}
-                        onChange={(e) => { setNewTaskText(e.target.value); e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAddTask(); }
-                          if (e.key === "Escape") { setAddingTask(false); setNewTaskText(""); }
-                        }}
-                        onBlur={() => { if (newTaskText.trim()) handleAddTask(); else setAddingTask(false); }}
-                        placeholder="Nueva tarea…"
-                        className="flex-1 min-w-0 text-sm text-gray-800 border-b border-indigo-400 outline-none bg-transparent py-0.5 resize-none overflow-hidden leading-snug placeholder:text-gray-300 mt-[2px]"
-                      />
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setAddingTask(true)}
-                      className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-indigo-500 transition-colors mt-3"
-                    >
-                      <Icon name="plus" className="w-4 h-4" />
-                      Añadir tarea
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Notes tab */}
-              {activeTab === "notas" && (
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <p className="label">Notas</p>
-                  {!editingNotes && (
-                    <button
-                      onClick={() => { setNotesDraft(selected.summaryMarkdown); setEditingNotes(true); }}
-                      className="btn"
-                    >
-                      Editar
-                    </button>
-                  )}
-                </div>
-                {editingNotes ? (
-                  <div className="flex flex-col gap-2">
+                  })}
+                </ul>
+                {addingTask ? (
+                  <div className="border-t border-gray-200 py-3">
                     <textarea
                       autoFocus
-                      value={notesDraft}
-                      onChange={(e) => setNotesDraft(e.target.value)}
-                      className="w-full h-64 text-sm text-gray-800 border border-gray-200 rounded-xl p-3 resize-none outline-none focus:border-indigo-400 leading-relaxed"
+                      rows={1}
+                      value={newTaskText}
+                      aria-label="Nueva tarea"
+                      placeholder="Nueva tarea…"
+                      ref={grow}
+                      onChange={(e) => { setNewTaskText(e.target.value); grow(e.target); }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAddTask(); }
+                        if (e.key === "Escape") { setAddingTask(false); setNewTaskText(""); }
+                      }}
+                      className="w-full resize-none overflow-hidden border-b border-indigo-400 bg-transparent text-base leading-snug text-gray-900 outline-none placeholder:text-gray-400"
                     />
-                    <div className="flex gap-2">
-                      <button
-                        onClick={handleSaveNotes}
-                        disabled={savingNotes}
-                        className="text-xs px-4 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium transition-colors"
-                      >
-                        {savingNotes ? "Guardando…" : "Guardar"}
-                      </button>
-                      <button
-                        onClick={() => setEditingNotes(false)}
-                        className="text-xs px-4 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium transition-colors"
-                      >
-                        Cancelar
-                      </button>
+                    <div className="mt-2 flex items-center gap-2 text-[13px] text-gray-600">
+                      <CategoryMenu value={newTaskCategory} onChange={setNewTaskCategory} />
+                      <span className="flex-1" />
+                      <button className="btn" onClick={() => { setAddingTask(false); setNewTaskText(""); }}>Cancelar</button>
+                      <button className="btn-primary !px-3.5 !py-1.5 !text-xs" disabled={!newTaskText.trim()} onClick={handleAddTask}>Añadir</button>
                     </div>
                   </div>
                 ) : (
-                  <MarkdownNotes markdown={selected.summaryMarkdown || selected.summary} />
+                  <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-gray-200 pt-3 text-[13px] text-gray-600">
+                    <button onClick={() => setAddingTask(true)} className="flex items-center gap-1.5 hover:text-indigo-700">
+                      <Icon name="plus" className="h-4 w-4" /> Añadir tarea
+                    </button>
+                    {pending(selected) > 0 && (
+                      <button onClick={() => remind(`/api/tasks/all-reminder-links?meetingId=${selected.id}`, "Añadir todas a Reminders")} className="flex items-center gap-1.5 hover:text-indigo-700">
+                        <Icon name="bell" className="h-4 w-4" /> Enviar a Recordatorios
+                      </button>
+                    )}
+                  </div>
                 )}
-                <p className="text-xs text-gray-400 mt-4">
-                  Guardado el {formatDate(selected.syncedAt)}
-                </p>
-              </div>
+              </section>
+
+              {others.length > 0 && (
+                <section className="min-w-0">
+                  <h3 className="mb-2 font-serif text-[22px] text-gray-900">De los demás</h3>
+                  {others.map((o) => (
+                    <div key={o.who} className="border-t border-gray-200 py-3">
+                      <p className="font-medium text-gray-900">{o.who}</p>
+                      {o.tasks.map((t) => <p key={t} className="mt-0.5 text-base leading-[1.4] text-gray-700">{t}</p>)}
+                    </div>
+                  ))}
+                </section>
               )}
             </div>
+
+            <section className="border-t border-gray-200">
+              {/* Without main points the notes are all there is, so they start open. */}
+              {selected.digest && (
+                <button onClick={() => setNotesOpen(!notesOpen)} aria-expanded={notesOpen}
+                  className="flex w-full items-center justify-between gap-3 py-4 text-left text-[15px] font-medium text-indigo-700">
+                  {notesOpen ? "Ocultar las notas" : "Ver las notas completas"}
+                  <Icon name="plus" className={`h-5 w-5 transition-transform ${notesOpen ? "rotate-45" : ""}`} />
+                </button>
+              )}
+              {(notesOpen || !selected.digest) && (
+                <div className={selected.digest ? "pb-4" : "py-5"}>
+                  {attendees.length > 0 && <p className="mb-4 text-sm text-gray-600">Con {attendees.join(", ")}</p>}
+                  {editingNotes ? (
+                    <div className="flex flex-col gap-2">
+                      <textarea
+                        autoFocus
+                        aria-label="Notas"
+                        value={notesDraft}
+                        onChange={(e) => setNotesDraft(e.target.value)}
+                        className="h-80 w-full resize-none rounded-xl border border-gray-200 p-3 text-sm leading-relaxed text-gray-800 outline-none focus:border-indigo-400"
+                      />
+                      <div className="flex gap-2">
+                        <button onClick={handleSaveNotes} disabled={savingNotes} className="btn-primary">{savingNotes ? "Guardando…" : "Guardar"}</button>
+                        <button onClick={() => setEditingNotes(false)} className="btn">Cancelar</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <MarkdownNotes markdown={selected.summaryMarkdown || selected.summary} />
+                  )}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-4">
+                {(notesOpen || !selected.digest) && !editingNotes && (
+                  <button onClick={() => { setNotesDraft(selected.summaryMarkdown); setEditingNotes(true); }} className="btn">Editar las notas</button>
+                )}
+                <button onClick={() => handleDelete(selected.id)} className={confirming === selected.id ? "btn-danger" : "btn"}>
+                  {confirming === selected.id ? "¿Eliminar del todo?" : "Eliminar reunión"}
+                </button>
+              </div>
+            </section>
+            </div>
+          </article>
           </>
         )}
       </div>
     </div>
+  );
+}
+
+// Makes a text box as tall as what's written in it.
+function grow(el: HTMLTextAreaElement | null) {
+  if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; }
+}
+
+function CategoryMenu({ value, onChange }: { value: TaskCategory; onChange: (c: TaskCategory) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value as TaskCategory)} aria-label="Programa"
+      className="cursor-pointer appearance-none bg-transparent text-[13px] text-gray-600 outline-none hover:text-indigo-700 focus-visible:underline">
+      {CATEGORY_ORDER.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+    </select>
   );
 }

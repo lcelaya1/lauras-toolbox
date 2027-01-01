@@ -1,4 +1,5 @@
 import { createClient } from "@libsql/client";
+import { parseDigest, type Digest } from "./meeting-digest";
 
 export type TaskCategory = "FG" | "COPSUP" | "VEN" | "4o" | "WF" | "CF" | "OPS" | "PFGs" | "TiB";
 
@@ -29,6 +30,8 @@ export interface MeetingMeta {
   createdAt: string;
   syncedAt: string;
   rawJson: string;
+  digest: Digest | null;   // main points and what others have to do, written by Claude
+  actaUrl: string | null;  // the minutes of that session, in Google Docs
 }
 
 function db() {
@@ -74,6 +77,8 @@ export async function initDb(): Promise<void> {
     "ALTER TABLE meetings ADD COLUMN transcript_json TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE meetings ADD COLUMN session_notes TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE meetings ADD COLUMN tasks TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE meetings ADD COLUMN digest TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE meetings ADD COLUMN acta_url TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE standalone_tasks ADD COLUMN original_text TEXT",
     "ALTER TABLE standalone_tasks ADD COLUMN deleted_at TEXT",
   ]) {
@@ -115,6 +120,8 @@ export async function listMeetings(): Promise<{
       createdAt: r.created_at as string,
       syncedAt: r.synced_at as string,
       rawJson: r.raw_json as string,
+      digest: parseDigest((r.digest as string) ?? ""),
+      actaUrl: (r.acta_url as string) || null,
     };
   });
 
@@ -189,6 +196,8 @@ export async function createMeeting(data: { title: string; createdAt: string; su
     createdAt: data.createdAt,
     syncedAt,
     rawJson: "{}",
+    digest: null,
+    actaUrl: null,
   };
 }
 
@@ -214,6 +223,17 @@ export async function updateTranscript(id: string, transcript: string): Promise<
     sql: "UPDATE meetings SET transcript_json = ? WHERE id = ?",
     args: [transcript, id],
   });
+}
+
+export async function updateDigest(id: string, digest: Digest): Promise<boolean> {
+  await initDb();
+  return !!(await db().execute({ sql: "UPDATE meetings SET digest = ? WHERE id = ?", args: [JSON.stringify(digest), id] })).rowsAffected;
+}
+
+/** Links the minutes of a session to its meeting; null removes the link. */
+export async function updateActa(id: string, url: string | null): Promise<boolean> {
+  await initDb();
+  return !!(await db().execute({ sql: "UPDATE meetings SET acta_url = ? WHERE id = ?", args: [url ?? "", id] })).rowsAffected;
 }
 
 export async function removeMeeting(id: string): Promise<void> {
