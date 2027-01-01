@@ -355,7 +355,6 @@ export default function MeetingsPage() {
   const tasks = (selected?.tasks ?? []).map((task, index) => ({ task, index }))
     .filter(({ task }) => !task.deletedAt)
     .sort((a, b) => Number(a.task.done) - Number(b.task.done));
-  const others = selected?.digest?.others ?? [];
 
   return (
     <div className="flex h-full">
@@ -534,7 +533,7 @@ export default function MeetingsPage() {
               </section>
             )}
 
-            <div className={`mb-7 grid gap-x-10 gap-y-8 ${others.length ? "lg:grid-cols-2" : ""}`}>
+            <div className="mb-7">
               <section className="min-w-0">
                 <div className="mb-2 flex items-baseline justify-between gap-3">
                   <h3 className="font-serif text-[22px] text-gray-900">Tus tareas</h3>
@@ -636,18 +635,6 @@ export default function MeetingsPage() {
                   </div>
                 )}
               </section>
-
-              {others.length > 0 && (
-                <section className="min-w-0">
-                  <h3 className="mb-2 font-serif text-[22px] text-gray-900">De los demás</h3>
-                  {others.map((o) => (
-                    <div key={o.who} className="border-t border-gray-200 py-3">
-                      <p className="font-medium text-gray-900">{o.who}</p>
-                      {o.tasks.map((t) => <p key={t} className="mt-0.5 text-base leading-[1.4] text-gray-700">{t}</p>)}
-                    </div>
-                  ))}
-                </section>
-              )}
             </div>
 
             <section className="border-t border-gray-200">

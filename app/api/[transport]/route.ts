@@ -312,22 +312,17 @@ ${CATEGORY_HELP}`,
     const DIGEST = {
       key_points: z.array(z.string().min(3).max(400)).min(1).max(6)
         .describe("The 3 to 5 things that matter most from the meeting: decisions, dates, rules, changes. Full sentences in Spanish, plain and specific, each understandable without the notes. Only what the notes say."),
-      others: z.array(z.object({
-        who: z.string().min(1).max(120).describe('Who has to do it, as named in the notes, e.g. "Luis y Cami" or "Todo el equipo"'),
-        tasks: z.array(z.string().min(3).max(400)).min(1).max(10),
-      })).max(20).default([])
-        .describe("What other people took on, grouped by person, in Spanish. Never Laura's own tasks (those go in save_tasks). Empty if nobody else took anything on."),
     };
 
     server.registerTool(
       "save_meeting_digest",
       {
         title: "Save Meeting Digest",
-        description: "Write what Laura sees first in a meeting: its main points and what the others have to do. Replaces the previous digest of that meeting; notes and tasks are not touched. For new meetings, give key_points and others directly in save_meetings instead.",
+        description: "Write what Laura sees first in a meeting: its main points. Replaces the previous ones of that meeting; notes and tasks are not touched. For new meetings, give key_points directly in save_meetings instead.",
         inputSchema: { meeting_id: z.string().describe("Toolbox meeting ID"), ...DIGEST },
       },
-      async ({ meeting_id, key_points, others }) => {
-        const digest = asDigest({ points: key_points, others });
+      async ({ meeting_id, key_points }) => {
+        const digest = asDigest({ points: key_points });
         if (!digest) return taskError({ error: "Invalid digest." });
         return await updateDigest(meeting_id, digest)
           ? { content: [{ type: "text" as const, text: JSON.stringify({ ok: true, meeting_id }) }] }
@@ -375,7 +370,7 @@ Also returns tct_without_acta: recent TCT 4º sessions with no minutes linked ye
         title: "Save Meetings",
         description: `Save Granola meetings into the Toolbox. Insert-only: meetings whose granola_id already exists are skipped and never modified. Returns the new Toolbox meeting_id for each added meeting (use it with save_tasks).
 Copy title and summary_markdown exactly as returned by the Granola connector's get_meetings (decode HTML entities like &amp; and &lt; to plain characters). Do not rewrite or summarise those two.
-Also write key_points and others for each meeting, from its summary: they are what Laura sees first when opening it.`,
+Also write key_points for each meeting, from its summary: they are what Laura sees first when opening it.`,
         inputSchema: {
           meetings: z.array(z.object({
             granola_id: z.string().min(1).max(100).describe("Granola meeting UUID"),
@@ -385,7 +380,6 @@ Also write key_points and others for each meeting, from its summary: they are wh
             participants: z.string().max(5_000).optional().describe("Known participants, as listed by Granola"),
             url: z.string().url().max(500).optional().describe("Granola note URL"),
             key_points: DIGEST.key_points.optional(),
-            others: DIGEST.others,
           })).min(1).max(20),
         },
       },
@@ -397,7 +391,7 @@ Also write key_points and others for each meeting, from its summary: they are wh
           summaryMarkdown: m.summary_markdown,
           participants: m.participants,
           url: m.url,
-          digest: m.key_points ? asDigest({ points: m.key_points, others: m.others }) ?? undefined : undefined,
+          digest: m.key_points ? asDigest({ points: m.key_points }) ?? undefined : undefined,
         })));
         return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
       },

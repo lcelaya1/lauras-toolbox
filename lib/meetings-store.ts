@@ -30,7 +30,7 @@ export interface MeetingMeta {
   createdAt: string;
   syncedAt: string;
   rawJson: string;
-  digest: Digest | null;   // main points and what others have to do, written by Claude
+  digest: Digest | null;   // main points, written by Claude
   actaUrl: string | null;  // the minutes of that session, in Google Docs
 }
 
