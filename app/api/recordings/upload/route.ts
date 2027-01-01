@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import {
   S3Client,
   PutObjectCommand,
@@ -7,6 +7,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { registerRecording } from "@/lib/blob-store";
 import { storageFull } from "@/lib/storage-limit";
+import { transcribeOnArrival } from "@/lib/transcribe-recording";
 
 export const maxDuration = 60;
 
@@ -98,6 +99,8 @@ export async function POST(req: NextRequest) {
     audioUrl: `${PUBLIC_URL()}/${finalKey}`,
     mimeType,
   });
+
+  after(() => transcribeOnArrival(id));
 
   // Clean up temp chunks (fire-and-forget)
   for (let i = 0; i < totalChunks; i++) {

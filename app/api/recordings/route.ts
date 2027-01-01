@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { listRecordings, addRecording, registerRecording, audioExists } from "@/lib/blob-store";
 import { getSession } from "@/lib/auth/session";
 import { storageFull } from "@/lib/storage-limit";
+import { transcribeOnArrival } from "@/lib/transcribe-recording";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -18,6 +19,7 @@ export async function POST(req: NextRequest) {
   let file: File | null = null;
   let name = "Grabación";
   let durationMs: number | undefined;
+  let transcript = "";
 
   const contentType = req.headers.get("content-type") ?? "";
 
@@ -49,6 +51,7 @@ export async function POST(req: NextRequest) {
         audioUrl: `${process.env.R2_PUBLIC_URL!.replace(/\/$/, "")}/${key}`,
         mimeType: recMime ?? "audio/mp4",
       });
+      after(() => transcribeOnArrival(rec.id));
       return NextResponse.json(rec, { status: 201 });
     }
 
@@ -68,6 +71,7 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     file = formData.get("file") as File | null;
     name = (formData.get("name") as string | null) ?? file?.name ?? "Grabación";
+    transcript = (formData.get("transcript") as string | null) ?? "";
     durationMs = formData.get("durationMs") ? Number(formData.get("durationMs")) : undefined;
   }
 
@@ -78,20 +82,20 @@ export async function POST(req: NextRequest) {
   const full = await storageFull(file.size);
   if (full) return full;
 
-  // No inline transcription — keeps the function fast and within Vercel's timeout.
-  // Transcription is triggered on-demand from the recording detail view.
   const rec = await addRecording(
     {
       id: crypto.randomUUID(),
       name,
       date: new Date().toISOString(),
-      transcript: "",
+      transcript,
       audioUrl: "",
       mimeType: file.type || "audio/mp4",
       durationMs,
     },
     file,
   );
+  // Runs once the answer is sent, so saving stays fast.
+  if (!transcript) after(() => transcribeOnArrival(rec.id));
 
   return NextResponse.json(rec, { status: 201 });
 }

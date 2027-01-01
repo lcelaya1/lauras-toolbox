@@ -234,7 +234,7 @@ function UploadPanel({ onSaved }: { onSaved: () => void }) {
                 ) : (
                   <div className="flex flex-col items-center justify-center h-full gap-2 text-center">
                     <p className="text-sm text-green-600 font-medium">✓ Guardada</p>
-                    <p className="text-xs text-gray-400">Puedes transcribirla desde tu lista de grabaciones.</p>
+                    <p className="text-xs text-gray-400">Se transcribe sola y aparecerá en tu lista de grabaciones.</p>
                   </div>
                 )}
             </div>
@@ -244,6 +244,9 @@ function UploadPanel({ onSaved }: { onSaved: () => void }) {
     </div>
   );
 }
+
+// Arrived under 90 seconds ago and still without text, so its transcription may be running.
+const isFresh = (r: RecordingMeta) => !r.transcript && Date.now() - Date.parse(r.date) < 90_000;
 
 // ─── Storage brake ───────────────────────────────────────────────────────────
 
@@ -392,6 +395,16 @@ export default function RecordingsPage() {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
+
+  // New recordings are transcribed on the server as they arrive: look again until the text is there.
+  useEffect(() => {
+    if (!recordings.some(isFresh)) return;
+    const t = setTimeout(async () => {
+      const res = await fetch("/api/recordings").catch(() => null);
+      setRecordings(res?.ok ? await res.json() : (prev) => [...prev]);
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [recordings]);
 
   useEffect(() => {
     setSelectedSize(null);
@@ -684,7 +697,7 @@ export default function RecordingsPage() {
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center py-10 text-center gap-3">
-                  <p className="text-sm text-gray-400">Esta grabación no tiene transcripción.</p>
+                  <p className="text-sm text-gray-400">{isFresh(selected) ? "Se está transcribiendo sola. Tardará unos segundos." : "Esta grabación no tiene transcripción."}</p>
                   <button onClick={() => handleTranscribe(selected.id)} disabled={transcribing === selected.id}
                     className="flex items-center gap-2 text-sm px-5 py-2.5 rounded-xl bg-indigo-600
                       hover:bg-indigo-500 disabled:opacity-60 text-white font-medium transition-colors">
