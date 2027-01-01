@@ -13,12 +13,13 @@ const CATEGORY_LABELS: Record<TaskCategory, string> = {
   VEN:    "Ventures",
   "4o":   "4o",
   WF:     "Workshop Fundamentals",
+  CF:     "Cashflow Fundamentals",
   OPS:    "Operations",
   PFGs:   "PFGs",
   TiB:    "Tech in Biz",
 };
 
-const CATEGORY_ORDER: TaskCategory[] = ["FG", "COPSUP", "VEN", "4o", "WF", "OPS", "PFGs", "TiB"];
+const CATEGORY_ORDER: TaskCategory[] = ["FG", "COPSUP", "VEN", "4o", "WF", "CF", "OPS", "PFGs", "TiB"];
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString("es-ES", {

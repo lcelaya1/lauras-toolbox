@@ -1,6 +1,6 @@
 import { createClient } from "@libsql/client";
 
-export type TaskCategory = "FG" | "COPSUP" | "VEN" | "4o" | "WF" | "OPS" | "PFGs" | "TiB";
+export type TaskCategory = "FG" | "COPSUP" | "VEN" | "4o" | "WF" | "CF" | "OPS" | "PFGs" | "TiB";
 
 export interface Task {
   id: string;       // stable UUID so Reminders can reference back
@@ -127,6 +127,13 @@ export async function listMeetings(): Promise<{
   try { syncStats = meta.last_sync_stats ? JSON.parse(meta.last_sync_stats) : null; } catch { /* ignore */ }
 
   return { meetings, lastSyncedAt: meta.last_synced_at ?? null, syncStats };
+}
+
+/** Id, title and date of every saved meeting, latest first. */
+export async function listMeetingTitles(): Promise<{ id: string; title: string; date: string }[]> {
+  await initDb();
+  const { rows } = await db().execute("SELECT id, title, created_at FROM meetings ORDER BY created_at DESC");
+  return rows.map((r) => ({ id: String(r.id), title: String(r.title), date: String(r.created_at) }));
 }
 
 export interface PreviousMeeting { id: string; title: string; createdAt: string; summaryMarkdown: string }

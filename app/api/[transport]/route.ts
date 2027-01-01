@@ -115,13 +115,13 @@ const handler = createMcpHandler(
 
     // ── Tasks ─────────────────────────────────────────────────────────────
 
-    const CATEGORY_ENUM = z.enum(["FG", "COPSUP", "VEN", "4o", "WF", "OPS", "PFGs", "TiB"]);
+    const CATEGORY_ENUM = z.enum(["FG", "COPSUP", "VEN", "4o", "WF", "CF", "OPS", "PFGs", "TiB"]);
     const taskError = (r: { error: string }) => ({ content: [{ type: "text" as const, text: r.error }], isError: true });
     const taskSummary = (t: Task) => ({
       text: t.text, category: t.category ?? null, due_date: t.dueDate ?? null, done: t.done, deleted: !!t.deletedAt,
     });
 
-    const CATEGORY_HELP = `Categories: FG → Future Game · COPSUP → COP / SUP · VEN → Ventures · 4o → 4o · WF → Workshop Fundamentals · PFGs → PFGs · TiB → Tech in Biz · OPS → Operations (general or cross-cutting; default if unclear).`;
+    const CATEGORY_HELP = `Categories: FG → Future Game · COPSUP → COP / SUP · VEN → Ventures · 4o → 4o · WF → Workshop Fundamentals · CF → Cashflow Fundamentals · PFGs → PFGs · TiB → Tech in Biz · OPS → Operations (general or cross-cutting; default if unclear).`;
 
     server.registerTool(
       "save_tasks",

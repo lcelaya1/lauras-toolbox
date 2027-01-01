@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { removeMeeting, updateTranscript, updateSessionNotes, updateNotes, type TaskCategory } from "@/lib/meetings-store";
 import { addMeetingTask, ensureTaskIds } from "@/lib/meetings-tasks";
 
-const CATEGORIES: TaskCategory[] = ["FG", "COPSUP", "VEN", "4o", "WF", "OPS", "PFGs", "TiB"];
+const CATEGORIES: TaskCategory[] = ["FG", "COPSUP", "VEN", "4o", "WF", "CF", "OPS", "PFGs", "TiB"];
 
 export async function PATCH(
   req: NextRequest,

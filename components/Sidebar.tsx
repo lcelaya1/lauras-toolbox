@@ -4,13 +4,25 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon, { type IconName } from "./Icons";
 
-const tools: { href: string; label: string; icon: IconName }[] = [
+// The two blocks of work have a colour dot instead of an icon; "short" is for the phone bar.
+const tools: { href: string; label: string; short?: string; icon?: IconName; dot?: string }[] = [
   { href: "/", label: "Hoy", icon: "sun" },
+  { href: "/cuarto", label: "4º", dot: "#7fa593" },
+  { href: "/incubacion", label: "Incubación y aceleración", short: "I&A", dot: "#a08fc8" },
   { href: "/tasks", label: "Tareas", icon: "check" },
   { href: "/meetings", label: "Reuniones", icon: "calendar" },
-  { href: "/recordings", label: "Grabaciones", icon: "mic" },
+  { href: "/recordings", label: "Grabaciones", short: "Audios", icon: "mic" },
   { href: "/mail", label: "Correos", icon: "mail" },
 ];
+
+function Mark({ t, className }: { t: (typeof tools)[number]; className: string }) {
+  if (t.icon) return <Icon name={t.icon} className={`h-5 w-5 shrink-0 ${className}`} />;
+  return (
+    <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center">
+      <span className="h-2.5 w-2.5 rounded-full" style={{ background: t.dot }} />
+    </span>
+  );
+}
 
 export default function Sidebar() {
   const path = usePathname();
@@ -28,11 +40,11 @@ export default function Sidebar() {
             const active = isActive(t.href);
             return (
               <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${t.href === "/tasks" ? "mt-4" : ""}
                   ${active
                     ? "bg-white font-medium text-gray-900 shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
                     : "text-gray-700 hover:bg-white/50 hover:text-gray-900"}`}>
-                <Icon name={t.icon} className={`h-5 w-5 ${active ? "text-indigo-600" : "text-gray-500"}`} />
+                <Mark t={t} className={active ? "text-indigo-600" : "text-gray-500"} />
                 {t.label}
               </Link>
             );
@@ -51,9 +63,9 @@ export default function Sidebar() {
           const active = isActive(t.href);
           return (
             <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
-              className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] ${active ? "bg-white font-medium text-gray-900" : "text-gray-600"}`}>
-              <Icon name={t.icon} className={`h-5 w-5 ${active ? "text-indigo-600" : ""}`} />
-              {t.label}
+              className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[10.5px] ${active ? "bg-white font-medium text-gray-900" : "text-gray-600"}`}>
+              <Mark t={t} className={active ? "text-indigo-600" : ""} />
+              {t.short ?? t.label}
             </Link>
           );
         })}

@@ -45,18 +45,14 @@ export function keyPoints(markdown: string, max = 3): string[] {
   return (next?.points ?? sections.flatMap((s) => s.points)).slice(0, max).map((p) => (p.length > 180 ? p.slice(0, 180).trimEnd() + "…" : p));
 }
 
-export async function todayCalendar(): Promise<TodayCalendar> {
-  if (!(await getRefreshToken(CALENDAR_ACCOUNT))) return { status: "not_connected", events: [] };
-  const now = Date.now();
-  const today = dayKey(new Date(now));
+// Laura's events between two moments, without the ones cancelled or declined.
+async function readEvents(from: number, to: number): Promise<GoogleEvent[] | Exclude<TodayCalendar["status"], "ok">> {
+  if (!(await getRefreshToken(CALENDAR_ACCOUNT))) return "not_connected";
   const url = new URL("https://www.googleapis.com/calendar/v3/calendars/primary/events");
   url.search = new URLSearchParams({
-    // A day and a bit on each side; the exact Madrid day is picked below.
-    timeMin: new Date(now - 30 * 3_600_000).toISOString(), timeMax: new Date(now + 30 * 3_600_000).toISOString(),
-    singleEvents: "true", orderBy: "startTime", maxResults: "100", timeZone: TZ,
+    timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(),
+    singleEvents: "true", orderBy: "startTime", maxResults: "250", timeZone: TZ,
   }).toString();
-
-  let items: GoogleEvent[];
   try {
     const get = async () => fetch(url, { headers: { Authorization: `Bearer ${await accessTokenFor(CALENDAR_ACCOUNT)}` }, signal: AbortSignal.timeout(10_000) });
     let res = await get();
@@ -64,20 +60,36 @@ export async function todayCalendar(): Promise<TodayCalendar> {
     if ((res.status === 401 || res.status === 403) && forgetAccessToken(CALENDAR_ACCOUNT)) res = await get();
     if (!res.ok) {
       const body = await res.text();
-      if (res.status === 403 && /accessNotConfigured|SERVICE_DISABLED/.test(body)) return { status: "api_off", events: [] };
+      if (res.status === 403 && /accessNotConfigured|SERVICE_DISABLED/.test(body)) return "api_off";
       // Connected before the calendar permission existed
-      if (res.status === 401 || (res.status === 403 && /insufficient|SCOPE/i.test(body))) return { status: "not_connected", events: [] };
+      if (res.status === 401 || (res.status === 403 && /insufficient|SCOPE/i.test(body))) return "not_connected";
       console.error("Calendar request failed:", res.status);
-      return { status: "error", events: [] };
+      return "error";
     }
-    items = ((await res.json()) as { items?: GoogleEvent[] }).items ?? [];
+    const items = ((await res.json()) as { items?: GoogleEvent[] }).items ?? [];
+    return items.filter((e) => e.status !== "cancelled" && (!e.eventType || ["default", "fromGmail"].includes(e.eventType))
+      && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"));
   } catch (e) {
-    return { status: e instanceof ReconnectNeeded ? "not_connected" : "error", events: [] };
+    return e instanceof ReconnectNeeded ? "not_connected" : "error";
   }
+}
+
+/** Timed events from now on, soonest first; empty when the calendar can't be read. */
+export async function upcomingEvents(days: number): Promise<{ title: string; start: string }[]> {
+  const now = Date.now();
+  const events = await readEvents(now, now + days * 86_400_000);
+  if (typeof events === "string") return [];
+  return events.flatMap((e) => (e.summary && e.start?.dateTime ? [{ title: e.summary.trim(), start: e.start.dateTime }] : []));
+}
+
+export async function todayCalendar(): Promise<TodayCalendar> {
+  const now = Date.now();
+  const today = dayKey(new Date(now));
+  // A day and a bit on each side; the exact Madrid day is picked below.
+  const items = await readEvents(now - 30 * 3_600_000, now + 30 * 3_600_000);
+  if (typeof items === "string") return { status: items, events: [] };
 
   const mine = items.filter((e) => {
-    if (e.status === "cancelled" || (e.eventType && !["default", "fromGmail"].includes(e.eventType))) return false;
-    if (e.attendees?.some((a) => a.self && a.responseStatus === "declined")) return false;
     if (e.start?.date && e.end?.date) return e.start.date <= today && today < e.end.date;
     return !!e.start?.dateTime && !!e.end?.dateTime && dayKey(new Date(e.start.dateTime)) === today;
   });

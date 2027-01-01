@@ -33,7 +33,7 @@ function postJson(url: string, body: unknown) {
 
 const CATEGORIES: Record<string, string> = {
   FG: "Future Game", COPSUP: "COP / SUP", VEN: "Ventures", "4o": "4o", WF: "Workshop Fundamentals",
-  OPS: "Operaciones", PFGs: "PFGs", TiB: "Tech in Biz",
+  CF: "Cashflow Fundamentals", OPS: "Operaciones", PFGs: "PFGs", TiB: "Tech in Biz",
 };
 
 const DONE_BY: Record<string, string> = { laura: "tú", claude: "Claude", reminders: "Recordatorios" };
