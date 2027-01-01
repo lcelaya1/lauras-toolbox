@@ -6,7 +6,8 @@ import { CalendarOff, CATEGORY, DayOrWeek, Empty, Heading, More, post, Row } fro
 import Steps from "@/components/Steps";
 import type { WeekCalendar, WeekEvent } from "@/lib/calendar";
 import type { TaskView } from "@/lib/meetings-tasks";
-import { addDays, columns, mondayOf } from "@/lib/week";
+import { KINDS, kindStyle } from "@/lib/event-kinds";
+import { addDays, allDayBars, columns, mondayOf } from "@/lib/week";
 
 const SHOWN = 8;  // undated tasks before linking to the full page
 const HOUR = 44;  // pixels
@@ -15,8 +16,6 @@ const DAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "
 const madridToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(new Date());
 const clock = (m: number) => `${Math.floor(m / 60) % 24}:${String(m % 60).padStart(2, "0")}`;
 const when = (e: WeekEvent) => (e.to - e.from > 60 ? `${clock(e.from)} a ${clock(e.to)}` : clock(e.from));
-const LEGEND = [["#cfe0d6", "4º"], ["#dcd3ec", "Incubación y aceleración"], ["#cfdeea", "Otras cosas del trabajo"], ["#f0c9c4", "Personal"]];
-const color = (e: WeekEvent) => (e.personal ? "bg-[#f0c9c4]" : e.block === "incubacion" ? "bg-[#dcd3ec]" : e.block === "cuarto" ? "bg-[#cfe0d6]" : "bg-[#cfdeea]");
 
 // "Del 11 al 17 de enero", "Del 28 de diciembre al 3 de enero"
 function range(monday: string): string {
@@ -97,8 +96,8 @@ export default function WeekPage() {
             {monday && range(monday)}
           </h1>
           <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[15px] text-gray-700">
-            {LEGEND.map(([c, name]) => (
-              <li key={name} className="flex items-center gap-2"><span aria-hidden="true" className="h-3.5 w-3.5 rounded" style={{ background: c }} />{name}</li>
+            {Object.values(KINDS).map(({ name, color }) => (
+              <li key={name} className="flex items-center gap-2"><span aria-hidden="true" className="h-3.5 w-3.5 rounded" style={{ background: color }} />{name}</li>
             ))}
           </ul>
         </div>
@@ -126,7 +125,7 @@ export default function WeekPage() {
               <>
                 <Grid events={calendar.events} monday={monday} today={today} />
                 <DayList events={calendar.events} monday={monday} today={today} />
-                {calendar.personal_failed && <p className="mt-4 text-sm text-gray-600">No he podido leer tu calendario personal.</p>}
+                {calendar.failed.length > 0 && <p className="mt-4 text-sm text-gray-600">No he podido leer estos calendarios: {calendar.failed.join(", ")}.</p>}
               </>
             )}
         </section>
@@ -183,16 +182,12 @@ function Grid({ events, monday, today }: DaysProps) {
         );
       })}
       {allDay && (
-        <>
-          <span />
-          {DAYS.map((d, i) => (
-            <div key={d} className="min-w-0 space-y-1 pb-2.5">
-              {events.filter((e) => e.all_day && e.day === i).map((e) => (
-                <p key={e.id} title={e.title} className={`line-clamp-2 break-words rounded-lg px-2 py-1 text-[13px] text-gray-900 ${color(e)}`}>{e.title}</p>
-              ))}
-            </div>
+        <div className="col-span-full grid grid-flow-dense grid-cols-subgrid gap-y-1 pb-2.5">
+          {allDayBars(events).map(({ e, days }) => (
+            <p key={e.id} title={e.title} style={{ ...kindStyle(e.kind), gridColumn: `${e.day + 2} / span ${days}` }}
+              className="min-w-0 truncate rounded-lg px-2 py-0.5 text-[13px] text-gray-900">{e.title}</p>
           ))}
-        </>
+        </div>
       )}
       <div>
         {hours.map((h) => <p key={h} style={{ height: HOUR }} className="text-[13px] leading-none text-gray-600">{h}:00</p>)}
@@ -202,8 +197,9 @@ function Grid({ events, monday, today }: DaysProps) {
           style={{ height: hours.length * HOUR, background: `repeating-linear-gradient(var(--n-200) 0 1px, transparent 1px ${HOUR}px) 0 5px` }}>
           {columns(timed.filter((e) => e.day === i)).map(({ e, column, of }) => (
             <div key={e.id} title={`${e.title}, ${clock(e.from)} a ${clock(e.to)}`}
-              className={`absolute overflow-hidden hyphens-auto break-words rounded-[10px] px-2 py-1 text-[13px] leading-[1.35] text-gray-900 ${color(e)}`}
+              className={`absolute overflow-hidden hyphens-auto break-words rounded-[10px] py-1 leading-[1.35] text-gray-900 ${of > 2 ? "px-1 text-[12px]" : "px-2 text-[13px]"}`}
               style={{
+                ...kindStyle(e.kind),
                 top: 5 + ((e.from - first * 60) / 60) * HOUR, height: Math.max(24, ((e.to - e.from) / 60) * HOUR - 1),
                 left: `calc(4px + ${column} * (100% - 4px) / ${of})`, width: `calc((100% - 4px) / ${of} - 2px)`,
               }}>
@@ -233,7 +229,7 @@ function DayList({ events, monday, today }: DaysProps) {
             <div className="min-w-0 flex-1 space-y-1.5">
               {list.length === 0 && <p className="text-[15px] text-gray-500">Nada</p>}
               {list.map((e) => (
-                <div key={e.id} className={`break-words rounded-xl px-3 py-2 text-[15px] leading-snug text-gray-900 ${color(e)}`}>
+                <div key={e.id} style={kindStyle(e.kind)} className="break-words rounded-xl px-3 py-2 text-[15px] leading-snug text-gray-900">
                   <Title e={e} /><span className="block text-[13px]">{e.all_day ? "Todo el día" : `${clock(e.from)} a ${clock(e.to)}`}</span>
                 </div>
               ))}

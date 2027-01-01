@@ -27,3 +27,13 @@ export function columns(events: WeekEvent[]): { e: WeekEvent; column: number; of
   close();
   return out;
 }
+
+/** All-day events, each once, with how many days of the week it takes from its first one. */
+export function allDayBars(events: WeekEvent[]): { e: WeekEvent; days: number }[] {
+  const bars = new Map<string, { e: WeekEvent; days: number }>();
+  for (const e of events.filter((x) => x.all_day).sort((a, b) => a.day - b.day)) {
+    const bar = bars.get(e.id);
+    if (bar) bar.days++; else bars.set(e.id, { e, days: 1 });
+  }
+  return [...bars.values()];
+}

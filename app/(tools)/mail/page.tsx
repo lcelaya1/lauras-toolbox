@@ -9,7 +9,7 @@ interface Tray { email: string; label: string; group: "work" | "mine"; connected
 
 const FIRST = 5, LATER = 6, SENDERS = 6; // rows per list; the rest behind a button
 const REFRESH = 600_000;
-const WORK = ["#7fa593", "#dcb77b", "#9db7cf", "#a08fc8", "#b9bdb0", "#8f86b8"];
+const WORK = ["#7fa593", "#a08fc8", "#9db7cf", "#e39a5f", "#b9bdb0", "#b58f9e"];
 const MINE = ["#dea38a", "#c98a8a", "#b58f7a", "#c4a86a"];
 
 const NUMBERS = ["Ningún", "Un", "Dos", "Tres", "Cuatro", "Cinco"];

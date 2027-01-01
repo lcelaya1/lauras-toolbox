@@ -9,19 +9,20 @@ interface Program {
   category: TaskCategory;
   name: string;
   color: string;
+  soft?: string;               // behind text
   always?: boolean;            // named at the end of the page when it has nothing pending
   months?: [number, number];   // first and last month of the year, 1-12
 }
 
 export const PROGRAMS: Record<BlockId, Program[]> = {
   cuarto: [
-    { category: "4o", name: "4º", color: "#7fa593" },
-    { category: "PFGs", name: "PFGs", color: "#7fa593" },
+    { category: "4o", name: "4º", color: "#d9b93a" },
+    { category: "PFGs", name: "PFGs", color: "#d9b93a" },
   ],
   incubacion: [
-    { category: "COPSUP", name: "COP y SUP", color: "#c9a94f", always: true, months: [9, 12] },
-    { category: "FG", name: "Future Game", color: "#a08fc8", always: true, months: [1, 4] },
-    { category: "WF", name: "Workshop Fundamentals", color: "#dea38a", always: true },
+    { category: "COPSUP", name: "COP y SUP", color: "#a08fc8", soft: "#c3b0e6", always: true, months: [9, 12] },
+    { category: "FG", name: "Future Game", color: "#e39a5f", soft: "#f6bd8e", always: true, months: [1, 4] },
+    { category: "WF", name: "Workshop Fundamentals", color: "#d09aa6", always: true },
     { category: "CF", name: "Cashflow Fundamentals", color: "#8fb3a3", always: true },
     { category: "VEN", name: "Ventures", color: "#b9a08c" },
     { category: "TiB", name: "Tech in Biz", color: "#8fb0b5" },

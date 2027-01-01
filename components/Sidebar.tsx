@@ -7,7 +7,7 @@ import Icon, { type IconName } from "./Icons";
 // The two blocks of work have a colour dot instead of an icon; "short" is for the phone bar.
 const tools: { href: string; label: string; short?: string; icon?: IconName; dot?: string }[] = [
   { href: "/", label: "Hoy", icon: "sun" },
-  { href: "/cuarto", label: "4º", dot: "#7fa593" },
+  { href: "/cuarto", label: "4º", dot: "#d9b93a" },
   { href: "/incubacion", label: "Incubación y aceleración", short: "I&A", dot: "#a08fc8" },
   { href: "/tasks", label: "Tareas", icon: "check" },
   { href: "/meetings", label: "Reuniones", icon: "calendar" },

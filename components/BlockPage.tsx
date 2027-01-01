@@ -154,7 +154,8 @@ function Year() {
         {PROGRAMS.incubacion.filter((p) => p.months).map((p) => {
           const status = month && programStatus(p.months!, month);
           return (
-            <div key={p.category} className={`rounded-xl px-4 py-3 text-[15px] ${status === "now" ? "bg-[#dcd3ec] text-gray-900" : "bg-gray-100 text-gray-600"}`}>
+            <div key={p.category} style={status === "now" ? { background: p.soft } : undefined}
+              className={`rounded-xl px-4 py-3 text-[15px] ${status === "now" ? "text-gray-900" : "bg-gray-100 text-gray-600"}`}>
               <p className={status === "now" ? "font-medium" : ""}>{p.name}</p>
               <p className="min-h-5 text-sm">
                 {status === "now" ? "Ahora" : status === "done" ? "Terminado" : status === "before" ? `Empieza en ${p.months![0] === 1 ? "enero" : "septiembre"}` : ""}
