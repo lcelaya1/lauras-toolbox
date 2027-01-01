@@ -7,14 +7,14 @@ export const KINDS = {
   fg: { name: "Future Game", color: "#f6bd8e" },
   cop: { name: "COP", color: "#c3b0e6" },
   sup: { name: "SUP", color: "#c0dca6" },
-  incubacion: { name: "Incubación y aceleración", color: "#e2daf0" },
-  otros: { name: "Otros", color: "#e1e3de" },
-  personal: { name: "Personal", color: "#b8382f" },
+  incubacion: { name: "Incubación y aceleración", color: "#bcd8ef" },
+  otros: { name: "Otros", color: "#dedee1" },
+  personal: { name: "Personal", color: "#f09d98" },
 };
 export type Kind = keyof typeof KINDS;
 export const isKind = (s: string): s is Kind => Object.hasOwn(KINDS, s);
 
-export const kindStyle = (kind: Kind) => ({ background: KINDS[kind].color, color: kind === "personal" ? "#fff" : undefined });
+export const kindStyle = (kind: Kind) => ({ background: KINDS[kind].color });
 
 /** The kind of a work event, by its title. One that names two programmes is Incubación in general. */
 export function kindOfMeeting(title: string): Kind {

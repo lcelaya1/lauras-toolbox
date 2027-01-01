@@ -1,4 +1,4 @@
-import type { MailAccount, ThreadMeta, ThreadSummary } from "./common";
+import type { Address, MailAccount, ThreadMeta, ThreadSummary } from "./common";
 
 // What the "Correos" page shows of one mailbox. Plain rules, no AI: nothing leaves the Toolbox.
 
@@ -20,7 +20,14 @@ export const preview = (snippet: string) => snippet
   .replace(/https?:\S+|%\w+%/g, " ").replace(/\s+/g, " ").trim();
 
 // Addresses of a service rather than a person: they wait below the rest.
-const SERVICE = /^(automated|services?|support|soporte|info|hola|hello|hi|contact\w*|reserva\w*|bookings?|recep\w+|marketing|news|team|comunicaci\w+|security|seguridad|accounts?|updates?|customers?|clientes?|atenci\w+|welcome|express|mail\w*|email|sales|ventas|admin|facturaci\w+)([._+-].*)?@/i;
+const SERVICE = /^(automated|auto|order|pedidos?|shipment|shipping|env[ií]os?|entregas?|tracking|confirma\w*|store|promo\w*|billing|services?|support|soporte|info|hola|hello|hi|contact\w*|reserva\w*|bookings?|recep\w+|marketing|news|team|comunicaci\w+|security|seguridad|accounts?|updates?|customers?|clientes?|atenci\w+|welcome|express|mail\w*|email|sales|ventas|admin|facturaci\w+)([._+-].*)?@/i;
+
+/** A service or a company that signs with its own domain ("Amazon.es", from amazon.es). */
+export function isCompany({ name, email }: Address): boolean {
+  const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const domain = (email.split("@")[1] ?? "").split(".").slice(-2);
+  return SERVICE.test(email) || (!!name && [flat(domain.join("")), flat(domain[0] ?? "")].includes(flat(name)));
+}
 
 /**
  * How much a mail needs Laura's answer. All of them are from a person who wrote last.
@@ -36,7 +43,7 @@ export function importance(a: MailAccount, t: ThreadMeta, s: ThreadSummary, now 
     + (t.messages.some((m) => m.fromAccount && !m.isDraft) ? 1 : 0)
     + (a.program ? 1 : 0)
     + (days > 14 ? -1 : days >= 2 ? 0.5 : 0)
-    - (SERVICE.test(last.from.email) && !t.messages.some((m) => m.fromAccount) ? 4 : 0);
+    - (isCompany(last.from) && !t.messages.some((m) => m.fromAccount) ? 4 : 0);
 }
 
 const INVITE = /^(re: )?(invitaci[oó]n|invitation|evento|updated invitation|cancel|acept|accepted|rechaz|declin|provisional|tentative)/i;

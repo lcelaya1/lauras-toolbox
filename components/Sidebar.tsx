@@ -8,7 +8,7 @@ import Icon, { type IconName } from "./Icons";
 const tools: { href: string; label: string; short?: string; icon?: IconName; dot?: string }[] = [
   { href: "/", label: "Hoy", icon: "sun" },
   { href: "/cuarto", label: "4º", dot: "#d9b93a" },
-  { href: "/incubacion", label: "Incubación y aceleración", short: "I&A", dot: "#a08fc8" },
+  { href: "/incubacion", label: "Incubación y aceleración", short: "I&A", dot: "#6fa3cc" },
   { href: "/tasks", label: "Tareas", icon: "check" },
   { href: "/meetings", label: "Reuniones", icon: "calendar" },
   { href: "/recordings", label: "Grabaciones", short: "Audios", icon: "mic" },

@@ -26,7 +26,16 @@ async function config(passOverride?: string) {
   return { user, pass: normalizeAppPassword(pass) };
 }
 
+// Gmail sometimes refuses a connection that works a moment later, so the saved password gets a second try.
 async function connectClient(passOverride?: string): Promise<ImapFlow> {
+  if (passOverride) return connectOnce(passOverride);
+  return connectOnce().catch(async () => {
+    await new Promise((r) => setTimeout(r, 1_000));
+    return connectOnce();
+  });
+}
+
+async function connectOnce(passOverride?: string): Promise<ImapFlow> {
   const { user, pass } = await config(passOverride);
   const client = new ImapFlow({
     host: "imap.gmail.com",
