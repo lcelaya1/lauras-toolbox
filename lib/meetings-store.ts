@@ -136,14 +136,7 @@ export async function listMeetings(): Promise<{
   return { meetings, lastSyncedAt: meta.last_synced_at ?? null, syncStats };
 }
 
-/** Id, title and date of every saved meeting, latest first. */
-export async function listMeetingTitles(): Promise<{ id: string; title: string; date: string }[]> {
-  await initDb();
-  const { rows } = await db().execute("SELECT id, title, created_at FROM meetings ORDER BY created_at DESC");
-  return rows.map((r) => ({ id: String(r.id), title: String(r.title), date: String(r.created_at) }));
-}
-
-export interface PreviousMeeting { id: string; title: string; createdAt: string; summaryMarkdown: string }
+export interface PreviousMeeting { id: string; title: string; createdAt: string; summaryMarkdown: string; digest: Digest | null }
 
 const titleKey = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
@@ -161,8 +154,8 @@ export async function findPreviousMeetings(titles: string[], before: string): Pr
   for (const r of rows) {
     const title = wanted.get(titleKey(String(r.title)));
     if (!title || out.has(title)) continue;
-    const full = (await client.execute({ sql: "SELECT created_at, summary_markdown FROM meetings WHERE id = ?", args: [r.id] })).rows[0];
-    if (full) out.set(title, { id: String(r.id), title: String(r.title), createdAt: String(full.created_at), summaryMarkdown: String(full.summary_markdown) });
+    const full = (await client.execute({ sql: "SELECT created_at, summary_markdown, digest FROM meetings WHERE id = ?", args: [r.id] })).rows[0];
+    if (full) out.set(title, { id: String(r.id), title: String(r.title), createdAt: String(full.created_at), summaryMarkdown: String(full.summary_markdown), digest: parseDigest(String(full.digest ?? "")) });
   }
   return out;
 }

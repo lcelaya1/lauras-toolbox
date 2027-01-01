@@ -158,7 +158,7 @@ export async function todayCalendar(): Promise<TodayCalendar> {
     events: mine.map((e) => {
       const allDay = !e.start?.dateTime;
       const last = allDay || e.personal ? undefined : previous.get(title(e));
-      const points = last ? keyPoints(last.summaryMarkdown) : [];
+      const points = last ? last.digest?.points.slice(0, 3) ?? keyPoints(last.summaryMarkdown) : [];
       const meet = e.hangoutLink?.startsWith("https://meet.google.com/") ? e.hangoutLink : null;
       return {
         id: e.id, title: title(e), all_day: allDay,

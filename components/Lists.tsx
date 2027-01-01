@@ -10,10 +10,10 @@ export function post(url: string, body: unknown) {
   return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
-export function Heading({ title, note }: { title: string; note?: string }) {
+export function Heading({ title, note, href }: { title: string; note?: string; href?: string }) {
   return (
     <div className="mb-2 flex items-baseline justify-between gap-3">
-      <h2 className="font-serif text-[22px] leading-tight text-gray-900">{title}</h2>
+      <h2 className="font-serif text-[22px] leading-tight text-gray-900">{href ? <Link href={href} className="hover:text-indigo-600">{title}</Link> : title}</h2>
       {note && <span className="text-[13px] text-gray-500">{note}</span>}
     </div>
   );

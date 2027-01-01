@@ -2,27 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { addLink, deleteLink, listLinks } from "@/lib/block-links";
 import { blockOfMeeting, isBlock } from "@/lib/blocks";
 import { upcomingEvents } from "@/lib/calendar";
-import { listMeetingTitles } from "@/lib/meetings-store";
 
 export const maxDuration = 30;
 
 type Ctx = { params: Promise<{ block: string }> };
 const notFound = () => NextResponse.json({ error: "Unknown block" }, { status: 404 });
 
-// Meetings and links of one block. Protected by proxy.ts (signed-in Toolbox user only).
+// Next meetings and links of one block. Protected by proxy.ts (signed-in Toolbox user only).
 export async function GET(_req: NextRequest, { params }: Ctx) {
   const { block } = await params;
   if (!isBlock(block)) return notFound();
-  const [titles, events, links] = await Promise.all([listMeetingTitles(), upcomingEvents(14), listLinks(block)]);
+  const [events, links] = await Promise.all([upcomingEvents(30), listLinks(block)]);
 
-  // A repeated meeting shows once: its next date, or else the last one saved.
+  // A repeated meeting shows once, with its next date.
   const seen = new Set<string>();
-  const once = <T extends { title: string }>(list: T[], max: number) => list.filter((m) => {
+  const upcoming = events.filter((m) => {
     const key = m.title.trim().toLowerCase();
     return blockOfMeeting(m.title) === block && !seen.has(key) && seen.add(key);
-  }).slice(0, max);
-  const upcoming = once(events, 3);
-  return NextResponse.json({ upcoming, saved: once(titles, 5), links }, { headers: { "Cache-Control": "no-store" } });
+  }).slice(0, 8);
+  return NextResponse.json({ upcoming, links }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: NextRequest, { params }: Ctx) {

@@ -2,15 +2,17 @@
 
 import { KINDS, kindStyle, type Kind } from "@/lib/event-kinds";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icons";
 import { CalendarOff, CATEGORY, DayOrWeek, Empty, Heading, More, post, Row } from "@/components/Lists";
 import type { TodayCalendar, TodayEvent } from "@/lib/calendar";
 import type { TaskView } from "@/lib/meetings-tasks";
+import { columns } from "@/lib/week";
 
 interface PendingMail { id: string; account: string; from: string; subject: string; at: string; link: string }
 interface Mail { threads: PendingMail[]; failed: string[] }
 
+const COLUMNS = "grid gap-x-13 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"; // everything on the page follows these two
 const SHOWN = 5;            // rows per list before linking to the full page
 const OLD_WITHOUT_DATE = 14; // days
 
@@ -79,13 +81,12 @@ export default function TodayPage() {
   const late = (tasks ?? []).filter((t) => t.is_overdue || (!t.due_date && t.age_days >= OLD_WITHOUT_DATE))
     .sort((a, b) => Number(b.is_overdue) - Number(a.is_overdue) || (a.days_until_due ?? 0) - (b.days_until_due ?? 0) || b.age_days - a.age_days);
   const dueLeft = due.filter((t) => !checked.has(t.task_id)).length;
-  const lateLeft = late.filter((t) => !checked.has(t.task_id)).length;
   const hello = now === null ? null : greeting(now);
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 md:px-10 md:py-11">
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
-        <div className="min-w-0 flex-[1_1_26rem]">
+      <header className={`mb-9 items-end gap-y-5 ${COLUMNS}`}>
+        <div className="min-w-0">
           <p className="mb-1.5 min-h-6 text-[15px] text-gray-600">
             {now !== null && capital(new Date(now).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }))}
           </p>
@@ -93,20 +94,15 @@ export default function TodayPage() {
             {hello && <>{hello[0]}, Laura<span aria-hidden="true" className="ml-[0.3em] text-[0.78em]">{hello[1]}</span></>}
           </h1>
         </div>
-        <div className="flex w-full flex-col gap-4 sm:w-72 sm:items-end">
+        <div className="flex min-w-0 flex-col gap-3.5 lg:items-end">
           <DayOrWeek />
           <QuickTask onSaved={loadTasks} />
         </div>
       </header>
 
-      <div className="mb-10 grid gap-x-13 gap-y-3.5 lg:grid-cols-[1.15fr_1fr]">
-        <Summary href="/mail" icon="mail" {...mailSummary(mail, now)} />
-        <Summary href="/tasks" icon="check" {...taskSummary(tasks && dueLeft, lateLeft, failed)} />
-      </div>
-
-      <div className="grid gap-x-13 gap-y-9 lg:grid-cols-[1.15fr_1fr]">
+      <div className={`gap-y-9 ${COLUMNS}`}>
         <section className="min-w-0">
-          <Heading title="Tu día" note={calendar?.status === "ok" ? "Google Calendar" : undefined} />
+          <Heading title="Tu día" note={!calendar ? "Cargando…" : calendar.status === "ok" ? "Google Calendar" : undefined} />
           <Day calendar={calendar} now={now} />
         </section>
 
@@ -132,7 +128,8 @@ export default function TodayPage() {
           )}
 
           <section>
-            <Heading title="Esperan tu respuesta" note={mail && mail !== "error" && mail.threads.length ? "Última semana" : undefined} />
+            <Heading title="Esperan tu respuesta" href="/mail"
+              note={mail && mail !== "error" && mail.threads.length ? `${mail.threads.length} ${mail.threads.length === 1 ? "correo" : "correos"}` : undefined} />
             <MailList mail={mail} now={now} />
           </section>
         </div>
@@ -141,97 +138,124 @@ export default function TodayPage() {
   );
 }
 
-// ── Lo pendiente, en dos números ────────────────────────────────────────────
-
-interface SummaryText { n?: number; title: string; detail?: string }
-
-function mailSummary(mail: Mail | "error" | null, now: number | null): SummaryText {
-  if (mail === null || now === null) return { title: "Mirando tus buzones…" };
-  if (mail === "error") return { title: "No se han podido leer tus buzones" };
-  const n = mail.threads.length;
-  if (!n) return { title: "Nada pendiente", detail: mail.failed.length ? "Falta algún buzón por leer" : "Nadie espera tu respuesta" };
-  const age = Math.floor((now - Math.min(...mail.threads.map((m) => Date.parse(m.at)))) / 86_400_000);
-  const when = age < 1 ? "de hoy" : `de hace ${days(age)}`;
-  return n === 1 ? { n, title: "correo espera tu respuesta", detail: capital(when) } : { n, title: "correos esperan tu respuesta", detail: `El más antiguo, ${when}` };
-}
-
-function taskSummary(due: number | null, late: number, failed: boolean): SummaryText {
-  if (due === null) return { title: failed ? "No he podido cargar tus tareas" : "Mirando tus tareas…" };
-  const behind = late === 0 ? "Lo llevas todo al día"
-    : `${due ? (late === 1 ? "Otra" : `Otras ${late}`) : late} se ${late === 1 ? "está" : "están"} quedando atrás`;
-  return due ? { n: due, title: due === 1 ? "tarea vence hoy" : "tareas vencen hoy", detail: behind } : { title: "Nada vence hoy", detail: behind };
-}
-
-const Summary = ({ href, icon, n, title, detail }: SummaryText & { href: string; icon: React.ComponentProps<typeof Icon>["name"] }) => (
-  <Link href={href} className="flex min-h-[76px] items-center gap-4 rounded-[18px] bg-indigo-50 px-5 py-4 hover:bg-indigo-100">
-    {n !== undefined && <span className="min-w-7 font-serif text-[44px] lining-nums leading-none text-gray-900">{n}</span>}
-    <span className="min-w-0 flex-1">
-      <span className="block font-medium leading-snug text-gray-900">{title}</span>
-      {detail && <span className="block text-sm text-gray-600">{detail}</span>}
-    </span>
-    <Icon name={icon} className="h-5 w-5 shrink-0 text-indigo-600" />
-  </Link>
-);
-
 // ── Tu día ──────────────────────────────────────────────────────────────────
 
+const HOUR = 58; // pixels
+const LINE = 10; // from the top of an hour's label to its line
+
+const madridMinutes = (moment: number | string) => {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(moment)).split(":");
+  return Number(h) * 60 + Number(m);
+};
+
+type Timed = TodayEvent & { from: number; to: number }; // minutes since midnight in Madrid
+
 function Day({ calendar, now }: { calendar: TodayCalendar | null; now: number | null }) {
-  if (!calendar || now === null) return <Empty>Cargando…</Empty>;
-  if (calendar.status !== "ok") return <CalendarOff status={calendar.status} />;
-  if (calendar.events.length === 0) return <Empty>No tienes nada en la agenda.</Empty>;
-  const timed = calendar.events.filter((e) => !e.all_day);
-  const lastEnd = timed.reduce<TodayEvent | null>((a, b) => (a && Date.parse(a.end) >= Date.parse(b.end) ? a : b), null);
+  const [open, setOpen] = useState<string | null>(null); // the meeting whose last time is showing
+  if (calendar && calendar.status !== "ok") return <CalendarOff status={calendar.status} />;
+
+  const events = calendar?.events ?? [];
+  const timed = events.filter((e) => !e.all_day).map((e): Timed => {
+    const from = madridMinutes(e.start), to = madridMinutes(e.end);
+    return { ...e, from, to: to < from || Date.parse(e.end) - Date.parse(e.start) >= 86_400_000 ? 24 * 60 : to };
+  });
+  const first = Math.min(8, ...timed.map((e) => Math.floor(e.from / 60)));
+  const last = Math.max(20, ...timed.map((e) => Math.ceil(e.to / 60)));
+  const hours = Array.from({ length: last - first }, (_, i) => first + i);
+  const top = (minutes: number) => LINE + ((minutes - first * 60) / 60) * HOUR;
+  const current = now === null ? null : madridMinutes(now);
+
   return (
-    <>
-      {calendar.events.filter((e) => e.all_day).map((e) => (
-        <p key={e.id} className="border-t border-gray-200 py-3 text-[15px] text-gray-700">
-          <Mark kind={e.kind} />{e.title}<span className="text-gray-500"> · todo el día</span>
+    <div className="border-t border-gray-200 pt-3.5">
+      {events.filter((e) => e.all_day).map((e) => (
+        <p key={e.id} style={kindStyle(e.kind)} className="mb-1.5 ml-[60px] break-words rounded-xl px-3.5 py-1.5 text-[15px] leading-snug text-gray-900">
+          <span className="font-medium">{e.title}</span>, todo el día<KindName kind={e.kind} />
         </p>
       ))}
-      {timed.map((e) => <Event key={e.id} e={e} past={Date.parse(e.end) <= now} />)}
-      {calendar.failed.length > 0 && <Empty>No he podido leer estos calendarios: {calendar.failed.join(", ")}.</Empty>}
-      {lastEnd && (
-        <div className="flex gap-5 border-t border-gray-200 py-4 text-gray-600">
-          <span className="w-16 shrink-0 font-serif text-[25px] leading-none">{lastEnd.end_label}</span>
-          <span className="pt-0.5 text-[15px]">Nada más en la agenda.</span>
+      <div className="flex gap-2">
+        <div aria-hidden="true" className="w-11 shrink-0">
+          {hours.map((h) => <p key={h} style={{ height: HOUR }} className="text-[13px] leading-5 text-gray-600">{h}:00</p>)}
         </div>
+        <div className="relative min-w-0 flex-1"
+          style={{ height: hours.length * HOUR, background: `repeating-linear-gradient(var(--n-200) 0 1px, transparent 1px ${HOUR}px) 0 ${LINE}px` }}>
+          {columns(timed).map(({ e, column, of }) => (
+            <Event key={e.id} e={e} open={open === e.id} onOpen={(on) => setOpen((id) => (on ? e.id : id === e.id ? null : id))}
+              above={last * 60 - e.to < 180 && e.from - first * 60 > 180}
+              column={column} of={of} top={top(e.from)} height={Math.max(26, ((e.to - e.from) / 60) * HOUR - 3)} />
+          ))}
+          {current !== null && current >= first * 60 && current <= last * 60 && (
+            <div aria-hidden="true" className="pointer-events-none absolute -left-1 right-0 h-0.5 bg-indigo-600" style={{ top: top(current) - 1 }}>
+              <span className="absolute -top-1 left-0 h-2.5 w-2.5 rounded-full bg-indigo-600" />
+            </div>
+          )}
+        </div>
+      </div>
+      {calendar?.status === "ok" && calendar.failed.length > 0 && (
+        <p className="mt-3 text-sm text-gray-600">No he podido leer estos calendarios: {calendar.failed.join(", ")}.</p>
       )}
-    </>
+    </div>
   );
 }
 
-// The colour of what the event is about; the personal ones also say so.
-const Mark = ({ kind }: { kind: Kind }) => (
-  <span title={KINDS[kind].name} style={kindStyle(kind)}
-    className={`mr-2.5 inline-block rounded align-middle ${kind === "personal" ? "px-2 py-0.5 text-[13px] font-normal" : "h-3.5 w-3.5"}`}>
-    <span className={kind === "personal" ? "" : "sr-only"}>{KINDS[kind].name}</span>
-  </span>
-);
+// The colour says it on screen.
+const KindName = ({ kind }: { kind: Kind }) => <span className="sr-only">, {KINDS[kind].name}</span>;
 
-function Event({ e, past }: { e: TodayEvent; past: boolean }) {
+interface EventProps { e: Timed; open: boolean; onOpen: (open: boolean) => void; above: boolean; column: number; of: number; top: number; height: number }
+
+// What was said the last time shows while the mouse is over the meeting, with the keyboard on its "i",
+// or, on a phone, from a tap on the meeting until one outside.
+function Event({ e, open, onOpen, above, column, of, top, height }: EventProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const last = e.last_time;
+  const short = height < 44; // one line only
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (ev: PointerEvent) => { if (!box.current?.contains(ev.target as Node)) onOpen(false); };
+    const escape = (ev: KeyboardEvent) => { if (ev.key === "Escape") onOpen(false); };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
+  }, [open, onOpen]);
+
+  const show = last && {
+    onPointerEnter: (ev: React.PointerEvent) => { if (ev.pointerType === "mouse") onOpen(true); },
+    onPointerLeave: (ev: React.PointerEvent) => { if (ev.pointerType === "mouse") onOpen(false); },
+    onClick: () => onOpen(true),
+    onBlur: (ev: React.FocusEvent) => { if (ev.relatedTarget && !box.current?.contains(ev.relatedTarget)) onOpen(false); },
+  };
   return (
-    <div className="flex gap-5 border-t border-gray-200 py-4">
-      <div className={`w-16 shrink-0 ${past ? "text-gray-400" : "text-gray-900"}`}>
-        <p className="font-serif text-[25px] leading-none">{e.start_label}</p>
-        <p className="mt-1.5 text-[13px] text-gray-500">{e.end_label}</p>
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className={`break-words text-[17px] font-medium leading-snug ${past ? "text-gray-500" : "text-gray-900"}`}><Mark kind={e.kind} />{e.title}</p>
-        {e.meet_link
-          ? <a href={e.meet_link} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:underline">Google Meet</a>
-          : e.place && <p className="truncate text-sm text-gray-500">{e.place}</p>}
-        {e.last_time && !past && (
-          <div className="mt-3 rounded-2xl bg-indigo-50 px-4 py-3.5 text-sm">
-            <Link href="/meetings" onClick={() => localStorage.setItem("meetings_selected_id", e.last_time!.meeting_id)}
-              className="font-medium text-indigo-700 hover:underline">
-              La última vez, el {new Date(e.last_time.date).toLocaleDateString("es-ES", { day: "numeric", month: "long" })}
-            </Link>
-            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-gray-700">
-              {e.last_time.points.map((p, i) => <li key={i}>{p}</li>)}
-            </ul>
-          </div>
+    <div ref={box} {...show} className={`absolute rounded-xl text-gray-900 ${open ? "z-20" : ""}`}
+      style={{ ...kindStyle(e.kind), top, height, left: `calc(8px + ${column} * (100% - 8px) / ${of})`, width: `calc((100% - 8px) / ${of}${column < of - 1 ? " - 3px" : ""})` }}>
+      <div className={`flex h-full items-start gap-2 overflow-hidden pl-3.5 pr-2.5 ${short ? "py-0.5" : "py-[7px]"}`}>
+        <div className={`min-w-0 flex-1 ${short ? "truncate" : ""}`}>
+          <p title={e.title} className={`truncate font-medium leading-[1.3] ${short ? "inline text-[15px]" : "text-base"}`}>{e.title}<KindName kind={e.kind} /></p>
+          <p className={`truncate text-sm leading-[1.35] text-gray-700 ${short ? "ml-2 inline" : ""}`}>
+            {e.start_label} a {e.end_label}
+            {e.meet_link ? <>, <a href={e.meet_link} target="_blank" rel="noopener noreferrer" className="hover:underline">Google Meet</a></> : e.place && `, ${e.place}`}
+          </p>
+        </div>
+        {last && (
+          <button type="button" aria-label={`La última vez: ${e.title}`} aria-expanded={open}
+            onFocus={(ev) => { if (ev.target.matches(":focus-visible")) onOpen(true); }}
+            className={`flex shrink-0 cursor-help items-center justify-center rounded-full ${short ? "h-[22px] w-[22px]" : "h-10 w-8"}`}>
+            <Icon name="info" className="h-5 w-5" />
+          </button>
         )}
       </div>
+      {last && open && (
+        <div className={`absolute z-20 ${above ? "bottom-full pb-1.5" : "top-full pt-1.5"}`} style={{ left: `${-column * 100}%`, width: `${of * 100}%` }}>
+          <div className="rounded-2xl border border-indigo-100 bg-white px-4.5 py-3.5 text-[15px] leading-[1.45] shadow-[0_10px_30px_rgba(28,32,28,0.14)]">
+            <Link href="/meetings" onClick={() => localStorage.setItem("meetings_selected_id", last.meeting_id)}
+              className="font-medium text-indigo-700 hover:underline">
+              La última vez, el {new Date(last.date).toLocaleDateString("es-ES", { day: "numeric", month: "long" })}
+            </Link>
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-4.5 text-gray-700">
+              {last.points.map((p, i) => <li key={i}>{p}</li>)}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -295,13 +319,13 @@ function QuickTask({ onSaved }: { onSaved: () => Promise<void> }) {
   }
 
   return (
-    <form onSubmit={save} className="w-full sm:w-72">
+    <form onSubmit={save} className="relative w-full">
       <label className="flex min-h-12 items-center gap-2.5 rounded-full border border-gray-300 px-4 text-gray-600 focus-within:border-indigo-400">
         <Icon name="plus" className="h-5 w-5 shrink-0" />
         <input value={text} onChange={(e) => { setText(e.target.value); setNote(null); }} aria-label="Apunta algo" placeholder="Apunta algo"
           maxLength={500} enterKeyHint="done" className="min-w-0 flex-1 bg-transparent text-base text-gray-900 outline-none placeholder:text-gray-500" />
       </label>
-      <p role="status" className="mt-1.5 h-5 px-4 text-[13px] text-gray-600">
+      <p role="status" className="absolute left-0 top-full mt-1 px-4 text-[13px] text-gray-600">
         {saving ? "Guardando…" : note?.text}
         {note?.taskId && (
           <button type="button" onClick={() => setForToday(note.taskId!)} className="ml-2 font-medium text-indigo-600 hover:underline">Es para hoy</button>

@@ -17,7 +17,8 @@ export async function POST(req: NextRequest) {
   const email = String(body?.email ?? "").trim().toLowerCase();
   const label = String(body?.label ?? "").trim().slice(0, 40) || email.split("@")[0];
   if (!/^[a-z0-9._+-]+@gmail\.com$/.test(email)) return NextResponse.json({ error: "Escribe una dirección de @gmail.com." }, { status: 400 });
-  if (await findAccount(email)) return NextResponse.json({ error: "Esa cuenta ya está en la lista." }, { status: 409 });
+  // One connected with an app password can be added: from then on it connects with Google
+  if ((await findAccount(email))?.kind === "oauth") return NextResponse.json({ error: "Esa cuenta ya está en la lista." }, { status: 409 });
   await addInbox(email, label, body?.group === "work" ? "work" : "mine");
   return NextResponse.json({ ok: true });
 }

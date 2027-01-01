@@ -11,9 +11,9 @@ export function mondayOf(date: string): string {
   return addDays(date, d === 0 ? -6 : 1 - d);
 }
 
-/** Events of one day with the column each one takes, so that the ones that overlap sit side by side. */
-export function columns(events: WeekEvent[]): { e: WeekEvent; column: number; of: number }[] {
-  const out: { e: WeekEvent; column: number; of: number }[] = [];
+/** Events of one day (times in minutes) with the column each one takes, so that the ones that overlap sit side by side. */
+export function columns<T extends { from: number; to: number }>(events: T[]): { e: T; column: number; of: number }[] {
+  const out: { e: T; column: number; of: number }[] = [];
   let group: typeof out = [], ends: number[] = []; // events that overlap in a chain, and when each column gets free
   const close = () => { for (const x of group) x.of = ends.length; group = []; ends = []; };
   for (const e of [...events].sort((a, b) => a.from - b.from || b.to - a.to)) {

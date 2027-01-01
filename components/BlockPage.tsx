@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Icon from "@/components/Icons";
 import { Empty, Heading, post, Row } from "@/components/Lists";
@@ -10,7 +9,6 @@ import type { TaskView } from "@/lib/meetings-tasks";
 
 interface BlockData {
   upcoming: { title: string; start: string }[];
-  saved: { id: string; title: string; date: string }[];
   links: BlockLink[];
 }
 
@@ -100,23 +98,16 @@ export default function BlockPage({ block }: { block: BlockId }) {
 
         <div className="flex min-w-0 flex-col gap-8">
           <section>
-            <Heading title="Reuniones" />
+            <Heading title="Próximas reuniones" />
             {!data ? <Empty>{failed.data ? "No se ha podido cargar." : "Cargando…"}</Empty>
-              : data.upcoming.length + data.saved.length === 0 ? <Empty>Ninguna guardada.</Empty> : (
+              : data.upcoming.length === 0 ? <Empty>Ninguna en el próximo mes.</Empty> : (
                 <>
                   {data.upcoming.map((m) => (
                     <div key={m.title} className={ITEM}>
                       <Icon name="calendar" className="h-[18px] w-[18px] shrink-0 text-indigo-600" />
                       <span className="min-w-0 flex-1 break-words text-gray-900">{m.title}</span>
-                      <span className="shrink-0 text-[13px] text-gray-600">Próxima, {shortDate(m.start)}</span>
+                      <span className="shrink-0 text-[13px] text-gray-600">{shortDate(m.start)}</span>
                     </div>
-                  ))}
-                  {data.saved.map((m) => (
-                    <Link key={m.id} href="/meetings" onClick={() => localStorage.setItem("meetings_selected_id", m.id)} className={`group ${ITEM}`}>
-                      <Icon name="calendar" className="h-[18px] w-[18px] shrink-0 text-indigo-600" />
-                      <span className="min-w-0 flex-1 break-words text-gray-900 group-hover:text-indigo-600">{m.title}</span>
-                      <span className="shrink-0 text-[13px] text-gray-600">{shortDate(m.date)}</span>
-                    </Link>
                   ))}
                 </>
               )}
