@@ -82,11 +82,15 @@ export async function saveSteps(days: DaySteps[]): Promise<number> {
   return valid.length;
 }
 
-/** The seven days up to yesterday, oldest first; null for a day without data. */
-export async function lastWeekSteps(): Promise<{ day: string; steps: number | null }[]> {
-  const { rows } = await (await db()).execute({ sql: "SELECT day, steps FROM daily_steps WHERE day >= ? AND day < ?", args: [back(7), today()] });
-  const saved = new Map(rows.map((r) => [String(r.day), Number(r.steps)]));
-  return [7, 6, 5, 4, 3, 2, 1].map(back).map((day) => ({ day, steps: saved.get(day) ?? null }));
+/** The last seven days and today, oldest first, with null for a day without data; and when today's count was last sent. */
+export async function recentSteps(): Promise<{ days: { day: string; steps: number | null }[]; sentAt: string | null }> {
+  const { rows } = await (await db()).execute({ sql: "SELECT day, steps, updated_at FROM daily_steps WHERE day >= ?", args: [back(7)] });
+  const saved = new Map(rows.map((r) => [String(r.day), r]));
+  const now = saved.get(back(0));
+  return {
+    days: [7, 6, 5, 4, 3, 2, 1, 0].map(back).map((day) => ({ day, steps: saved.has(day) ? Number(saved.get(day)!.steps) : null })),
+    sentAt: now ? String(now.updated_at) : null,
+  };
 }
 
 /** Every day saved (for the backup). */

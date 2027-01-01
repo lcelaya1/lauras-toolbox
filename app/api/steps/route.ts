@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { lastWeekSteps, parseSteps, saveSteps, validStepsKey } from "@/lib/steps";
+import { recentSteps, parseSteps, saveSteps, validStepsKey } from "@/lib/steps";
 
 // Protected by proxy.ts (signed-in Toolbox user only).
 export async function GET() {
-  return NextResponse.json({ days: await lastWeekSteps() }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(await recentSteps(), { headers: { "Cache-Control": "no-store" } });
 }
 
 // From the iPhone shortcut, without a session: { clave, dias, pasos }, the last two with one line per day.
