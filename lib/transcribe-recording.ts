@@ -13,13 +13,6 @@ function r2Client() {
   });
 }
 
-// Whisper copies the spelling of the words it sees here. The title helps too, because Laura
-// names her notes with context, unless it's a file name such as AUDIO-2026-10-26.
-function vocabulary(name: string): string {
-  const title = /^(audio|nota de voz|nueva grabaci|grabaci)/i.test(name) ? "" : `${name.slice(0, 200)}. `;
-  return `${title}Teamlabs, COP, COPs, DemoDay, PFG, TFM, TiB, COPSUP, Granola, Toolbox.`;
-}
-
 /** Transcribes a stored recording with Groq and saves the text in the index. */
 export async function transcribeRecording(id: string): Promise<{ transcript: string } | { error: string; status: number }> {
   const rec = (await listRecordings()).find((r) => r.id === id);
@@ -58,7 +51,6 @@ export async function transcribeRecording(id: string): Promise<{ transcript: str
     form.append("model", model);
     form.append("language", "es");
     form.append("response_format", "text");
-    form.append("prompt", vocabulary(rec.name));
 
     return fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
       method: "POST",
@@ -67,10 +59,9 @@ export async function transcribeRecording(id: string): Promise<{ transcript: str
     });
   };
 
-  // Same free limits as the turbo model, fewer mistakes. Each model has its own limit, so if
-  // this one's is used up, turbo still works.
-  let groqRes = await callWhisper("whisper-large-v3");
-  if (groqRes.status === 429) groqRes = await callWhisper("whisper-large-v3-turbo");
+  // Each model has its own free limit, so if one's is used up the other still works.
+  let groqRes = await callWhisper("whisper-large-v3-turbo");
+  if (groqRes.status === 429) groqRes = await callWhisper("whisper-large-v3");
 
   if (!groqRes.ok) {
     const raw = await groqRes.text();
