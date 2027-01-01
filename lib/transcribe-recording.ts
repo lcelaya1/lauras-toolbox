@@ -1,5 +1,6 @@
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { listRecordings, updateRecordingTranscript } from "@/lib/blob-store";
+import { listRecordings, updateRecordingSummary, updateRecordingTranscript } from "@/lib/blob-store";
+import { summarize, worthSummary } from "@/lib/summarize";
 
 function r2Client() {
   return new S3Client({
@@ -10,6 +11,13 @@ function r2Client() {
       secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
     },
   });
+}
+
+// Whisper copies the spelling of the words it sees here. The title helps too, because Laura
+// names her notes with context, unless it's a file name such as AUDIO-2026-10-26.
+function vocabulary(name: string): string {
+  const title = /^(audio|nota de voz|nueva grabaci|grabaci)/i.test(name) ? "" : `${name.slice(0, 200)}. `;
+  return `${title}Teamlabs, COP, COPs, DemoDay, PFG, TFM, TiB, COPSUP, Granola, Toolbox.`;
 }
 
 /** Transcribes a stored recording with Groq and saves the text in the index. */
@@ -41,20 +49,28 @@ export async function transcribeRecording(id: string): Promise<{ transcript: str
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) return { error: "No API key", status: 500 };
 
-  const form = new FormData();
-  // Normalize MIME type — Groq doesn't accept audio/x-m4a
-  const groqMime = rec.mimeType.includes("x-m4a") ? "audio/mp4" : rec.mimeType;
-  const groqExt  = ext === "x-m4a" ? "m4a" : ext;
-  form.append("file", new Blob([Buffer.from(audioBytes)], { type: groqMime }), `audio.${groqExt}`);
-  form.append("model", "whisper-large-v3-turbo");
-  form.append("language", "es");
-  form.append("response_format", "text");
+  const callWhisper = (model: string) => {
+    const form = new FormData();
+    // Normalize MIME type — Groq doesn't accept audio/x-m4a
+    const groqMime = rec.mimeType.includes("x-m4a") ? "audio/mp4" : rec.mimeType;
+    const groqExt  = ext === "x-m4a" ? "m4a" : ext;
+    form.append("file", new Blob([Buffer.from(audioBytes)], { type: groqMime }), `audio.${groqExt}`);
+    form.append("model", model);
+    form.append("language", "es");
+    form.append("response_format", "text");
+    form.append("prompt", vocabulary(rec.name));
 
-  const groqRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}` },
-    body: form,
-  });
+    return fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: form,
+    });
+  };
+
+  // Same free limits as the turbo model, fewer mistakes. Each model has its own limit, so if
+  // this one's is used up, turbo still works.
+  let groqRes = await callWhisper("whisper-large-v3");
+  if (groqRes.status === 429) groqRes = await callWhisper("whisper-large-v3-turbo");
 
   if (!groqRes.ok) {
     const raw = await groqRes.text();
@@ -94,11 +110,26 @@ export async function transcribeRecording(id: string): Promise<{ transcript: str
   return { transcript };
 }
 
+/** Writes the summary of a transcribed recording. Returns null if it couldn't be done. */
+export async function summarizeRecording(id: string): Promise<string | null> {
+  try {
+    const rec = (await listRecordings()).find((r) => r.id === id);
+    if (!rec?.transcript || !worthSummary(rec.transcript)) return null;
+    const summary = await summarize(rec.transcript);
+    await updateRecordingSummary(id, summary);
+    return summary;
+  } catch (e) {
+    console.error("Summary failed:", e instanceof Error ? e.message : "unknown error");
+    return null;
+  }
+}
+
 /** For a recording that has just arrived. If it fails, "Transcribir ahora" is still there. */
 export async function transcribeOnArrival(id: string): Promise<void> {
   try {
     const res = await transcribeRecording(id);
     if ("error" in res) console.error("Automatic transcription failed:", res.status, res.error);
+    else await summarizeRecording(id);
   } catch (e) {
     console.error("Automatic transcription failed:", e instanceof Error ? e.message : "unknown error");
   }

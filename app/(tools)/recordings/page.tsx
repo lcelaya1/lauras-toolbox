@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RecordingMeta } from "@/lib/blob-store";
+import { worthSummary } from "@/lib/summarize";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -245,8 +246,10 @@ function UploadPanel({ onSaved }: { onSaved: () => void }) {
   );
 }
 
-// Arrived under 90 seconds ago and still without text, so its transcription may be running.
-const isFresh = (r: RecordingMeta) => !r.transcript && Date.now() - Date.parse(r.date) < 90_000;
+const needsSummary = (r: RecordingMeta) => !!r.transcript && !r.summary && worthSummary(r.transcript);
+
+// Arrived under 90 seconds ago and still without text or summary, so they may be on their way.
+const isFresh = (r: RecordingMeta) => (!r.transcript || needsSummary(r)) && Date.now() - Date.parse(r.date) < 90_000;
 
 // ─── Storage brake ───────────────────────────────────────────────────────────
 
@@ -359,6 +362,7 @@ export default function RecordingsPage() {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState<string | null>(null);
   const [transcribeError, setTranscribeError] = useState<string | null>(null);
+  const [summarizing, setSummarizing] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
   const [splitting, setSplitting] = useState(false);
   const [splitStep, setSplitStep] = useState("");
@@ -424,6 +428,15 @@ export default function RecordingsPage() {
     await load();
   }
 
+  async function handleSummarize(id: string) {
+    setSummarizing(id);
+    const res = await fetch(`/api/recordings/${id}/summarize`, { method: "POST" }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (data?.summary) setRecordings((prev) => prev.map((r) => r.id === id ? { ...r, summary: data.summary } : r));
+    else alert(data?.error ?? "No se ha podido hacer el resumen.");
+    setSummarizing(null);
+  }
+
   async function handleTranscribe(id: string) {
     setTranscribing(id);
     setTranscribeError(null);
@@ -431,7 +444,7 @@ export default function RecordingsPage() {
       const res = await fetch(`/api/recordings/${id}/transcribe`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Error desconocido");
-      setRecordings((prev) => prev.map((r) => r.id === id ? { ...r, transcript: data.transcript } : r));
+      setRecordings((prev) => prev.map((r) => r.id === id ? { ...r, transcript: data.transcript, summary: data.summary } : r));
     } catch (err) {
       setTranscribeError(err instanceof Error ? err.message : "Error al transcribir");
     }
@@ -690,6 +703,17 @@ export default function RecordingsPage() {
               <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
                 <AudioPlayer id={selected.id} durationMs={selected.durationMs} />
               </div>
+              {selected.summary ? (
+                <div className="rounded-xl bg-indigo-50 border border-indigo-100 px-5 py-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-400 mb-2">Resumen</p>
+                  <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{selected.summary}</p>
+                </div>
+              ) : needsSummary(selected) && (
+                <button onClick={() => handleSummarize(selected.id)} disabled={summarizing === selected.id}
+                  className="self-start text-xs px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors text-gray-600 font-medium disabled:opacity-50">
+                  {summarizing === selected.id || isFresh(selected) ? "Resumiendo…" : "Hacer resumen"}
+                </button>
+              )}
               {selected.transcript ? (
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-3">Transcripción</p>

@@ -11,6 +11,7 @@ export interface RecordingMeta {
   name: string;
   date: string;
   transcript: string;
+  summary?: string; // short text shown above the transcript
   audioUrl: string;
   mimeType: string;
   durationMs?: number;
@@ -120,6 +121,10 @@ export async function registerRecording(rec: RecordingMeta): Promise<RecordingMe
 
 export async function updateRecordingTranscript(id: string, transcript: string): Promise<void> {
   await modifyIndex((recs) => recs.map((r) => r.id === id ? { ...r, transcript } : r));
+}
+
+export async function updateRecordingSummary(id: string, summary: string): Promise<void> {
+  await modifyIndex((recs) => recs.map((r) => r.id === id ? { ...r, summary } : r));
 }
 
 export async function updateRecordingName(id: string, name: string): Promise<void> {

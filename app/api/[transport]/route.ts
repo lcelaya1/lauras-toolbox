@@ -473,6 +473,7 @@ Each thread: account, thread_id, subject, from, last_message_at, snippet, direct
               name: rec.name,
               date: rec.date,
               durationMs: rec.durationMs ?? null,
+              summary: rec.summary ?? null,
               transcript: rec.transcript || "No transcript available.",
             }, null, 2),
           }],
