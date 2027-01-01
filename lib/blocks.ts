@@ -30,6 +30,9 @@ export const PROGRAMS: Record<BlockId, Program[]> = {
   ],
 };
 
+/** Every programme by its task category, with its name and colour. */
+export const PROGRAM_OF = Object.fromEntries(Object.values(PROGRAMS).flat().map((p) => [p.category, p])) as Record<TaskCategory, Program>;
+
 // Months in school-year order, September first.
 const schoolMonth = (month: number) => (month + 3) % 12;
 

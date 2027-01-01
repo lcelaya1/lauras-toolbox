@@ -1,419 +1,327 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icons";
+import { Empty, post } from "@/components/Lists";
+import { agenda, dayName, daysBetween, subtitle, title, todayInMadrid } from "@/lib/agenda";
+import { PROGRAM_OF } from "@/lib/blocks";
+import type { TaskCategory } from "@/lib/meetings-store";
+import type { DeletedTaskView, TaskView } from "@/lib/meetings-tasks";
 
-interface TaskView {
-  task_id: string;
-  text: string;
-  category: string | null;
-  done: boolean;
-  done_at: string | null;
-  done_by: string | null;
-  done_evidence: string | null;
-  source?: "meeting" | "manual";
-  meeting_id: string | null;
-  meeting_title: string;
-  meeting_date: string;
-  due_date?: string | null;
-  days_until_due?: number | null;
-  is_overdue?: boolean;
-  age_days: number;
-}
+interface TaskEdit { text: string; category: TaskCategory; due_date: string | null }
+interface Toast { text: string; undo: () => void }
 
-interface DeletedTaskView extends TaskView { deleted_at: string }
+const SHOWN = 5; // tasks without a date before "Ver las demás"
+const DONE_BY: Record<string, string> = { laura: "ti", claude: "Claude", reminders: "Recordatorios" };
 
-interface TaskEdit { text: string; category: string; due_date: string | null }
-
-type SortMode = "age" | "due";
-
-function postJson(url: string, body: unknown) {
-  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-}
-
-const CATEGORIES: Record<string, string> = {
-  FG: "Future Game", COPSUP: "COP / SUP", VEN: "Ventures", "4o": "4o", WF: "Workshop Fundamentals",
-  CF: "Cashflow Fundamentals", OPS: "Operaciones", PFGs: "PFGs", TiB: "Tech in Biz",
-};
-
-const DONE_BY: Record<string, string> = { laura: "tú", claude: "Claude", reminders: "Recordatorios" };
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
-}
-
-// due is YYYY-MM-DD; parse as a local date so it doesn't shift a day in Madrid
-function formatDue(due: string) {
-  const [y, m, d] = due.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
-}
-
-function todayKey() {
-  const today = new Date();
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-}
-
-const byAge = (a: TaskView, b: TaskView) => new Date(a.meeting_date).getTime() - new Date(b.meeting_date).getTime();
-
-// Overdue first, then nearest due date, then tasks without a date (oldest first within ties).
-// YYYY-MM-DD strings compare correctly as text.
-function byDue(a: TaskView, b: TaskView) {
-  if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date) || byAge(a, b);
-  if (a.due_date) return -1;
-  if (b.due_date) return 1;
-  return byAge(a, b);
-}
-
-function ageLabel(days: number) {
-  if (days <= 0) return "hoy";
-  if (days === 1) return "ayer";
-  if (days < 14) return `hace ${days} días`;
-  return `hace ${Math.floor(days / 7)} semanas`;
-}
+const programOf = (t: TaskView) => PROGRAM_OF[t.category ?? "OPS"];
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export default function TasksPage() {
   const [open, setOpen] = useState<TaskView[] | null>(null);
   const [done, setDone] = useState<TaskView[]>([]);
-  const [category, setCategory] = useState<string>("all");
-  const [sort, setSort] = useState<SortMode>("age");
-  const [toast, setToast] = useState<TaskView | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [showDeleted, setShowDeleted] = useState(false);
   const [deleted, setDeleted] = useState<DeletedTaskView[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [today, setToday] = useState<string | null>(null);
+  const [category, setCategory] = useState<TaskCategory | "all">("all");
+  const [past, setPast] = useState<"done" | "deleted" | null>(null);
+  const [all, setAll] = useState(false);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  async function load() {
-    const res = await fetch("/api/tasks/list", { cache: "no-store" });
+  const load = useCallback(async () => {
+    setToday(todayInMadrid());
+    const res = await fetch("/api/tasks/list", { cache: "no-store" }).catch(() => null);
+    if (res?.status === 401) { window.location.reload(); return; } // session expired: sign in again
+    if (!res?.ok) { setFailed(true); return; }
     const data = await res.json();
+    setFailed(false);
     setOpen(data.open ?? []);
     setDone((data.recently_done ?? []).sort((a: TaskView, b: TaskView) => (b.done_at ?? "").localeCompare(a.done_at ?? "")));
+  }, []);
+
+  const loadDeleted = useCallback(async () => {
+    const res = await fetch("/api/tasks/deleted", { cache: "no-store" }).catch(() => null);
+    setDeleted(res?.ok ? (await res.json()).deleted ?? [] : []);
+  }, []);
+
+  useEffect(() => {
+    load();
+    const onVisible = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
+
+  function notify(text: string, undo: () => void) {
+    if (timer.current) clearTimeout(timer.current);
+    setToast({ text, undo });
+    timer.current = setTimeout(() => setToast(null), 7000);
   }
 
-  async function loadDeleted() {
-    const res = await fetch("/api/tasks/deleted", { cache: "no-store" });
-    setDeleted((await res.json()).deleted ?? []);
+  // Every change shows at once; if it can't be saved, the list goes back to what is stored.
+  async function save(url: string, body: unknown): Promise<boolean> {
+    const res = await post(url, body).catch(() => null);
+    if (res?.ok) return true;
+    setToast(null);
+    alert("No se ha podido guardar. Vuelve a intentarlo.");
+    await load();
+    return false;
   }
 
-  useEffect(() => { load(); }, []);
-  useEffect(() => { if (showDeleted) loadDeleted(); }, [showDeleted]);
+  const without = (list: TaskView[], t: TaskView) => list.filter((x) => x.task_id !== t.task_id);
 
   async function toggle(t: TaskView) {
     const next = !t.done;
-    // Optimistic update
     if (next) {
-      setOpen((prev) => prev?.filter((x) => x.task_id !== t.task_id) ?? null);
-      setDone((prev) => [{ ...t, done: true, done_by: "laura", done_at: new Date().toISOString(), done_evidence: null }, ...prev]);
+      setOpen((prev) => prev && without(prev, t));
+      setDone((prev) => [{ ...t, done: true, done_by: "laura", done_at: new Date().toISOString(), done_evidence: null }, ...without(prev, t)]);
+      notify(`Hecha: ${t.text}`, () => toggle({ ...t, done: true }));
     } else {
-      setDone((prev) => prev.filter((x) => x.task_id !== t.task_id));
-      setOpen((prev) => [...(prev ?? []), { ...t, done: false }]);
+      setDone((prev) => without(prev, t));
+      setOpen((prev) => [...without(prev ?? [], t), { ...t, done: false }]);
     }
-    await fetch("/api/tasks/toggle", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ taskId: t.task_id, done: next }),
-    });
+    await save("/api/tasks/toggle", { taskId: t.task_id, done: next });
   }
 
-  async function changeDue(t: TaskView, dueDate: string | null) {
-    const patch = (list: TaskView[]) => list.map((x) => x.task_id === t.task_id ? { ...x, due_date: dueDate } : x);
-    setOpen((prev) => prev && patch(prev));
-    setDone((prev) => patch(prev));
-    const res = await fetch("/api/tasks/due-date", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ taskId: t.task_id, dueDate }),
-    });
-    if (!res.ok) await load();
+  async function setDue(t: TaskView, dueDate: string | null, undoable = true) {
+    setOpen((prev) => prev && prev.map((x) => (x.task_id === t.task_id ? { ...x, due_date: dueDate } : x)));
+    if (undoable && dueDate && today) notify(`Para ${dayName(dueDate, today)}: ${t.text}`, () => setDue(t, t.due_date, false));
+    await save("/api/tasks/due-date", { taskId: t.task_id, dueDate });
   }
 
-  async function editTask(t: TaskView, edit: TaskEdit) {
-    const patch = (list: TaskView[]) => list.map((x) => x.task_id === t.task_id
-      ? { ...x, text: edit.text, category: edit.category, due_date: edit.due_date } : x);
-    setOpen((prev) => prev && patch(prev));
-    setDone((prev) => patch(prev));
-    const res = await postJson("/api/tasks/update", { taskId: t.task_id, text: edit.text, category: edit.category, dueDate: edit.due_date });
-    if (!res.ok) await load();
+  async function edit(t: TaskView, e: TaskEdit) {
+    setOpen((prev) => prev && prev.map((x) => (x.task_id === t.task_id ? { ...x, ...e } : x)));
+    await save("/api/tasks/update", { taskId: t.task_id, text: e.text, category: e.category, dueDate: e.due_date });
   }
 
-  async function removeTask(t: TaskView) {
-    setOpen((prev) => prev?.filter((x) => x.task_id !== t.task_id) ?? null);
-    setDone((prev) => prev.filter((x) => x.task_id !== t.task_id));
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast(t);
-    toastTimer.current = setTimeout(() => setToast(null), 6000);
-    const res = await postJson("/api/tasks/delete", { taskId: t.task_id });
-    if (!res.ok) { setToast(null); await load(); }
-    if (showDeleted) await loadDeleted();
+  async function remove(t: TaskView) {
+    setOpen((prev) => prev && without(prev, t));
+    setDone((prev) => without(prev, t));
+    notify(`Eliminada: ${t.text}`, () => restore(t.task_id));
+    if (await save("/api/tasks/delete", { taskId: t.task_id }) && past === "deleted") await loadDeleted();
   }
 
   async function restore(taskId: string) {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast(null);
     setDeleted((prev) => prev?.filter((x) => x.task_id !== taskId) ?? null);
-    await postJson("/api/tasks/restore", { taskId });
-    await load();
-    if (showDeleted) await loadDeleted();
+    if (await save("/api/tasks/restore", { taskId })) await load();
   }
 
-  const counts = useMemo(() => {
-    const c: Record<string, number> = {};
-    for (const t of open ?? []) c[t.category ?? "OPS"] = (c[t.category ?? "OPS"] ?? 0) + 1;
-    return c;
-  }, [open]);
-
-  const visibleOpen = (open ?? []).filter((t) => category === "all" || (t.category ?? "OPS") === category)
-    .sort(sort === "due" ? byDue : byAge);
-  const visibleDone = done.filter((t) => category === "all" || (t.category ?? "OPS") === category);
+  const inCategory = (t: TaskView) => category === "all" || (t.category ?? "OPS") === category;
+  const tasks = (open ?? []).filter(inCategory);
+  const groups = today ? agenda(tasks, today) : [];
+  const undated = tasks.filter((t) => !t.due_date).sort((a, b) => b.age_days - a.age_days);
+  const shown = all ? undated : undated.slice(0, SHOWN);
+  const categories = [...new Set((open ?? []).map((t) => t.category ?? "OPS"))].sort((a, b) => PROGRAM_OF[a].name.localeCompare(PROGRAM_OF[b].name));
+  const actions = { onToggle: toggle, onEdit: edit, onDelete: remove };
 
   return (
-    <div className="page">
-      <div className="mb-6">
-        <h1 className="page-title">Mis tareas</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Tareas tuyas de las reuniones y las que añades tú.
-        </p>
-      </div>
-
-      <AddTaskForm onAdded={load} />
-
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          <FilterChip active={category === "all"} onClick={() => setCategory("all")} label={`Todas · ${open?.length ?? 0}`} />
-          {Object.entries(counts).sort().map(([c, n]) => (
-            <FilterChip key={c} active={category === c} onClick={() => setCategory(c)} label={`${CATEGORIES[c] ?? c} · ${n}`} />
-          ))}
+    <div className="mx-auto max-w-6xl px-5 py-8 md:px-10 md:py-11">
+      <header className="mb-7 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+        <div className="min-w-0 flex-[1_1_24rem]">
+          <h1 className="min-h-[1.12em] text-balance font-serif text-[30px] leading-[1.12] tracking-tight text-gray-900 md:text-[40px]">
+            {open ? title(tasks.length) : failed ? "No he podido cargar tus tareas" : ""}
+          </h1>
+          <p className="mt-1.5 min-h-6 text-gray-600">{open && today && subtitle(groups, today)}</p>
         </div>
-        <div className="flex shrink-0 rounded-full bg-gray-100 p-0.5 text-xs font-medium" role="group" aria-label="Ordenar">
-          {([["age", "Más antiguas"], ["due", "Fecha límite"]] as const).map(([mode, label]) => (
-            <button key={mode} onClick={() => setSort(mode)} aria-pressed={sort === mode}
-              className={`rounded-full px-3 py-1 transition-colors ${sort === mode ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+        <QuickTask category={category === "all" ? "OPS" : category} onSaved={load} />
+      </header>
 
-      <section className="mb-10">
-        <h2 className="section-title mb-3">Pendientes</h2>
-        <div className="card divide-y divide-gray-100">
-          {open === null ? (
-            <p className="px-5 py-6 text-sm text-gray-400">Cargando…</p>
-          ) : visibleOpen.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-gray-500">No hay tareas pendientes.</p>
-          ) : visibleOpen.map((t) => <TaskRow key={t.task_id} t={t} onToggle={toggle} onDueChange={changeDue} onEdit={editTask} onDelete={removeTask} />)}
-        </div>
-      </section>
-
-      {visibleDone.length > 0 && (
-        <section>
-          <h2 className="section-title mb-3">Hechas en las últimas 2 semanas</h2>
-          <div className="card divide-y divide-gray-100">
-            {visibleDone.map((t) => <TaskRow key={t.task_id} t={t} onToggle={toggle} onDueChange={changeDue} onEdit={editTask} onDelete={removeTask} />)}
-          </div>
-        </section>
-      )}
-
-      <section className="mt-10">
-        <button onClick={() => setShowDeleted((v) => !v)}
-          className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900">
-          <Icon name="chevron" className={`h-3.5 w-3.5 transition-transform ${showDeleted ? "rotate-90" : ""}`} /> Eliminadas (últimos 30 días)
-        </button>
-        {showDeleted && (
-          <div className="mt-2 card divide-y divide-gray-100">
-            {deleted === null ? (
-              <p className="px-5 py-4 text-sm text-gray-400">Cargando…</p>
-            ) : deleted.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-gray-500">No has eliminado ninguna tarea.</p>
-            ) : deleted.map((t) => (
-              <div key={t.task_id} className="flex items-start gap-3 px-5 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm leading-snug text-gray-500">{t.text}</p>
-                  <p className="mt-1 text-xs text-gray-400">
-                    {t.category ?? "OPS"} · {t.source === "manual" ? "Propia" : t.meeting_title} · eliminada {formatDate(t.deleted_at)}
-                  </p>
-                </div>
-                <button onClick={() => restore(t.task_id)} className="shrink-0 text-xs font-medium text-indigo-600 hover:text-indigo-800">
-                  Restaurar
+      {open && today && (
+        <div className={undated.length ? "grid gap-x-11 gap-y-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]" : ""}>
+          {undated.length > 0 && (
+            <aside className="min-w-0 self-start rounded-[22px] bg-[#f8f8f5] px-4 py-5 md:px-5.5 md:py-6 lg:col-start-2 lg:row-start-1">
+              <h2 className="mb-3 font-serif text-[22px] leading-tight text-gray-900">Sin fecha</h2>
+              {shown.map((t) => <Undated key={t.task_id} t={t} today={today} onDate={(date) => setDue(t, date)} {...actions} />)}
+              {undated.length > SHOWN && (
+                <button onClick={() => setAll(!all)} className="w-full border-t border-gray-200 pt-3 text-left text-sm font-medium text-indigo-600 hover:text-indigo-800">
+                  {all ? "Ver menos" : `Ver las ${undated.length}`}
                 </button>
-              </div>
+              )}
+            </aside>
+          )}
+
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            {groups.length === 0 && <Empty>{undated.length ? "Ninguna tiene fecha todavía." : "No tienes tareas pendientes."}</Empty>}
+            {groups.map((g) => (
+              <section key={g.key} className="mb-8 gap-6 sm:flex">
+                <div className="mb-2 flex items-baseline gap-3 sm:mb-0 sm:block sm:w-32 sm:shrink-0 sm:pt-3">
+                  <h2 className="font-serif text-[26px] leading-[1.1] text-gray-900">{g.title}</h2>
+                  <p className="text-sm text-gray-600 sm:mt-1">{g.note}</p>
+                </div>
+                <div className="min-w-0 flex-1">
+                  {g.tasks.map((t) => (
+                    <Task key={t.task_id} t={t} note={g.key === "late" ? `${plural(daysBetween(t.due_date!, today), "día", "días")} tarde` : undefined} {...actions} />
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
-        )}
-      </section>
+        </div>
+      )}
+
+      {open && (
+        <footer className="mt-6 border-t border-gray-200 pt-4">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-600">
+            <select value={category} onChange={(e) => setCategory(e.target.value as TaskCategory | "all")} aria-label="Ver un programa"
+              className="-ml-1 min-h-9 cursor-pointer bg-transparent hover:text-gray-900">
+              <option value="all">Todos los programas</option>
+              {categories.map((c) => <option key={c} value={c}>{PROGRAM_OF[c].name}</option>)}
+            </select>
+            {([["done", "Hechas"], ["deleted", "Eliminadas"]] as const).map(([key, label]) => (
+              <button key={key} aria-expanded={past === key} className={`min-h-9 hover:text-gray-900 ${past === key ? "font-medium text-gray-900" : ""}`}
+                onClick={() => { setPast(past === key ? null : key); if (key === "deleted") loadDeleted(); }}>{label}</button>
+            ))}
+          </div>
+
+          {past === "done" && (
+            <div className="mt-3">
+              {done.filter(inCategory).length === 0 && <Empty>Nada en las últimas dos semanas.</Empty>}
+              {done.filter(inCategory).map((t) => (
+                <Task key={t.task_id} t={t} {...actions}
+                  note={`${t.done_at ? `Hecha el ${shortDate(t.done_at)} por ${DONE_BY[t.done_by ?? ""] ?? "ti"}` : "Hecha"}${t.done_by === "claude" && t.done_evidence ? `: ${t.done_evidence}` : ""}`} />
+              ))}
+            </div>
+          )}
+          {past === "deleted" && (
+            <div className="mt-3">
+              {deleted === null ? <Empty>Cargando…</Empty> : deleted.length === 0 && <Empty>Nada en los últimos 30 días.</Empty>}
+              {deleted?.map((t) => (
+                <div key={t.task_id} className="flex items-start gap-4 border-t border-gray-200 py-3">
+                  <p className="min-w-0 flex-1 break-words text-[15px] text-gray-600">{t.text}<span className="block text-[13px] text-gray-500">Eliminada el {shortDate(t.deleted_at)}</span></p>
+                  <button onClick={() => restore(t.task_id)} className="min-h-9 shrink-0 text-sm font-medium text-indigo-600 hover:text-indigo-800">Restaurar</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </footer>
+      )}
 
       {toast && (
-        <div role="status" className="fixed bottom-6 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-4 rounded-full bg-gray-900 px-5 py-2.5 text-sm text-white shadow-lg">
-          <span className="truncate">Tarea eliminada: {toast.text}</span>
-          <button onClick={() => restore(toast.task_id)} className="shrink-0 font-semibold text-indigo-300 hover:text-indigo-200">
-            Deshacer
-          </button>
+        <div role="status" className="fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-4 rounded-full bg-gray-900 px-5 py-2.5 text-sm text-white shadow-lg md:bottom-6">
+          <span className="truncate">{toast.text}</span>
+          <button onClick={() => { setToast(null); toast.undo(); }} className="shrink-0 font-semibold text-indigo-300 hover:text-indigo-200">Deshacer</button>
         </div>
       )}
     </div>
   );
 }
 
-function AddTaskForm({ onAdded }: { onAdded: () => Promise<void> }) {
-  const [text, setText] = useState("");
-  const [category, setCategory] = useState("OPS");
-  const [dueDate, setDueDate] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+interface Actions { onToggle: (t: TaskView) => void; onEdit: (t: TaskView, e: TaskEdit) => void; onDelete: (t: TaskView) => void }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (text.trim().length < 3 || saving) return;
-    setSaving(true);
-    setError(null);
-    const res = await fetch("/api/tasks/add", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text.trim(), category, dueDate: dueDate || undefined }),
-    });
-    setSaving(false);
-    if (!res.ok) {
-      setError((await res.json().catch(() => null))?.error ?? "No se pudo añadir la tarea");
-      return;
-    }
-    setText("");
-    setDueDate("");
-    await onAdded();
-  }
+// The programme with its dot, and a note.
+const Meta = ({ t, note }: { t: TaskView; note?: string }) => (
+  <span className="flex flex-wrap gap-x-4 text-sm text-gray-600">
+    <span className="inline-flex items-center gap-1.5">
+      <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: programOf(t).color }} />{programOf(t).name}
+    </span>
+    {note && <span>{note}</span>}
+  </span>
+);
 
-  return (
-    <form onSubmit={submit} className="card mb-6 p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Añadir tarea…" maxLength={500}
-          className="min-w-0 flex-1 basis-60 field" />
-        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoría"
-          className="field w-36">
-          {Object.entries(CATEGORIES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-        </select>
-        <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} aria-label="Fecha límite (opcional)"
-          className="field" />
-        <button type="submit" disabled={saving || text.trim().length < 3}
-          className="btn-primary">
-          {saving ? "Añadiendo…" : "Añadir"}
-        </button>
-      </div>
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-    </form>
-  );
-}
+// The text opens the editor.
+const TaskText = ({ t, onClick, className }: { t: TaskView; onClick: () => void; className: string }) => (
+  <button onClick={onClick} title="Editar" className={`block w-full break-words text-left leading-snug hover:text-indigo-700 ${t.done ? "text-gray-500 line-through" : "text-gray-900"} ${className}`}>{t.text}</button>
+);
 
-function FilterChip({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
-  return (
-    <button onClick={onClick}
-      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? "border-indigo-600 bg-indigo-600 text-white" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
-      {label}
-    </button>
-  );
-}
-
-function TaskRow({ t, onToggle, onDueChange, onEdit, onDelete }: {
-  t: TaskView;
-  onToggle: (t: TaskView) => void;
-  onDueChange: (t: TaskView, dueDate: string | null) => void;
-  onEdit: (t: TaskView, edit: TaskEdit) => void;
-  onDelete: (t: TaskView) => void;
-}) {
+function Task({ t, note, ...actions }: { t: TaskView; note?: string } & Actions) {
   const [editing, setEditing] = useState(false);
-  const old = !t.done && t.age_days >= 14;
-  const own = t.source === "manual";
-  if (editing) {
-    return <TaskEditor t={t} onCancel={() => setEditing(false)} onSave={(edit) => { onEdit(t, edit); setEditing(false); }} />;
-  }
+  if (editing && !t.done) return <div className="border-t border-gray-200 py-3.5"><Editor t={t} onClose={() => setEditing(false)} {...actions} /></div>;
   return (
-    <div className="group flex items-start gap-3 px-5 py-3.5">
-      <input type="checkbox" checked={t.done} onChange={() => onToggle(t)} aria-label={`Hecha: ${t.text}`} className="check mt-0.5" />
+    <div className="flex items-start gap-3.5 border-t border-gray-200 py-3.5">
+      <input type="checkbox" checked={t.done} onChange={() => actions.onToggle(t)} aria-label={`Hecha: ${t.text}`} className="check mt-0.5" />
       <div className="min-w-0 flex-1">
-        <p className={`text-sm leading-snug ${t.done ? "text-gray-400 line-through" : "text-gray-900"}`}>{t.text}</p>
-        <p className="mt-1 text-xs text-gray-400">
-          <span className="font-medium text-indigo-600">{t.category ?? "OPS"}</span>
-          {" · "}
-          {own
-            ? <span className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-600">Propia</span>
-            : t.meeting_title}
-          {" · "}{formatDate(t.meeting_date)}
-          {!t.done && <span className={old ? "text-amber-600" : ""}> · {ageLabel(t.age_days)}</span>}
-          {t.done && t.done_at && <> · hecha {formatDate(t.done_at)} por {DONE_BY[t.done_by ?? ""] ?? "ti"}</>}
-          {" · "}<DueDate t={t} onChange={(d) => onDueChange(t, d)} />
-        </p>
-        {t.done && t.done_by === "claude" && t.done_evidence && (
-          <p className="mt-1 text-xs text-indigo-600">Motivo: {t.done_evidence}</p>
-        )}
-      </div>
-      <div className="flex shrink-0 gap-2 text-gray-400">
-        <button onClick={() => setEditing(true)} aria-label="Editar tarea" title="Editar" className="p-0.5 hover:text-indigo-600"><Icon name="pencil" className="h-4 w-4" /></button>
-        <button onClick={() => onDelete(t)} aria-label="Eliminar tarea" title="Eliminar" className="p-0.5 hover:text-red-600"><Icon name="trash" className="h-4 w-4" /></button>
+        {t.done ? <p className="break-words leading-snug text-gray-500 line-through">{t.text}</p> : <TaskText t={t} onClick={() => setEditing(true)} className="text-[17px]" />}
+        <div className="mt-1"><Meta t={t} note={note} /></div>
       </div>
     </div>
   );
 }
 
-function TaskEditor({ t, onSave, onCancel }: { t: TaskView; onSave: (edit: TaskEdit) => void; onCancel: () => void }) {
+// A task without a date, with a way to give it one at once.
+function Undated({ t, today, onDate, ...actions }: { t: TaskView; today: string; onDate: (date: string) => void } & Actions) {
+  const [editing, setEditing] = useState(false);
+  if (editing) return <div className="border-t border-gray-200 py-3.5"><Editor t={t} onClose={() => setEditing(false)} {...actions} /></div>;
+  return (
+    <div className="flex items-start gap-3 border-t border-gray-200 py-3">
+      <input type="checkbox" checked={false} onChange={() => actions.onToggle(t)} aria-label={`Hecha: ${t.text}`} className="check mt-0.5" />
+      <div className="min-w-0 flex-1">
+        <TaskText t={t} onClick={() => setEditing(true)} className="text-base" />
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4">
+          <Meta t={t} />
+          <label className="relative inline-flex min-h-8 cursor-pointer items-center gap-1.5 overflow-hidden rounded text-sm text-indigo-600 focus-within:ring-2 focus-within:ring-indigo-400 hover:text-indigo-800">
+            <Icon name="calendar" className="h-4 w-4" />Poner fecha
+            <input type="date" min={today} aria-label={`Poner fecha a: ${t.text}`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* the browser opens it by itself */ } }}
+              onChange={(e) => { if (e.target.value >= today) onDate(e.target.value); }} />
+          </label>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Editor({ t, onClose, onEdit, onDelete }: { t: TaskView; onClose: () => void } & Actions) {
   const [text, setText] = useState(t.text);
-  const [category, setCategory] = useState(t.category ?? "OPS");
-  const [dueDate, setDueDate] = useState(t.due_date ?? "");
+  const [category, setCategory] = useState<TaskCategory>(t.category ?? "OPS");
+  const [due, setDue] = useState(t.due_date ?? "");
   const valid = text.trim().length >= 3;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (valid) onSave({ text: text.trim(), category, due_date: dueDate || null });
+    if (!valid) return;
+    onEdit(t, { text: text.trim(), category, due_date: due || null });
+    onClose();
   }
 
   return (
-    <form onSubmit={submit} onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }} className="space-y-2 bg-indigo-50/40 px-5 py-3">
-      <input value={text} onChange={(e) => setText(e.target.value)} autoFocus maxLength={500} aria-label="Texto de la tarea"
-        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-900 focus:border-indigo-400 focus:outline-none" />
+    <form onSubmit={submit} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }} className="space-y-2.5">
+      <textarea value={text} onChange={(e) => setText(e.target.value.replace(/\n/g, " "))} autoFocus rows={2} maxLength={500} aria-label="Texto de la tarea"
+        onKeyDown={(e) => { if (e.key === "Enter") submit(e); }} className="field w-full resize-none" />
       <div className="flex flex-wrap items-center gap-2">
-        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoría"
-          className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 focus:border-indigo-400 focus:outline-none">
-          {Object.entries(CATEGORIES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+        <select value={category} onChange={(e) => setCategory(e.target.value as TaskCategory)} aria-label="Programa" className="field min-w-0 flex-1 basis-36">
+          {Object.values(PROGRAM_OF).map((p) => <option key={p.category} value={p.category}>{p.name}</option>)}
         </select>
-        <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} aria-label="Fecha límite"
-          className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 focus:border-indigo-400 focus:outline-none" />
-        {dueDate && <button type="button" onClick={() => setDueDate("")} className="text-xs text-gray-500 hover:text-red-600">quitar fecha</button>}
-        <div className="ml-auto flex gap-2">
-          <button type="button" onClick={onCancel} className="rounded-lg px-2.5 py-1 text-xs text-gray-600 hover:bg-gray-100">Cancelar</button>
-          <button type="submit" disabled={!valid}
-            className="btn-primary !px-3.5 !py-1.5 !text-xs">Guardar</button>
-        </div>
+        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Fecha" className="field" />
+        {due && <button type="button" onClick={() => setDue("")} className="px-1 text-sm text-gray-600 hover:text-gray-900">Quitar fecha</button>}
+      </div>
+      {t.source === "meeting" && <p className="text-[13px] text-gray-600">De la reunión «{t.meeting_title}», {shortDate(t.meeting_date)}</p>}
+      <div className="flex items-center gap-2">
+        <button type="submit" disabled={!valid} className="btn-primary">Guardar</button>
+        <button type="button" onClick={onClose} className="btn">Cancelar</button>
+        <button type="button" onClick={() => onDelete(t)} aria-label="Eliminar tarea" title="Eliminar" className="ml-auto p-2 text-gray-500 hover:text-red-600"><Icon name="trash" className="h-5 w-5" /></button>
       </div>
     </form>
   );
 }
 
-// Shows the due date (red when overdue, amber when due today) and edits it inline.
-function DueDate({ t, onChange }: { t: TaskView; onChange: (dueDate: string | null) => void }) {
-  const [editing, setEditing] = useState(false);
-  const due = t.due_date ?? null;
+// Saves without a date, so the task waits in "Sin fecha".
+function QuickTask({ category, onSaved }: { category: TaskCategory; onSaved: () => Promise<void> }) {
+  const [text, setText] = useState("");
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  if (editing) {
-    return (
-      <span className="inline-flex items-center gap-1.5">
-        <input type="date" autoFocus defaultValue={due ?? ""} aria-label="Fecha límite"
-          onChange={(e) => { if (e.target.value) { onChange(e.target.value); setEditing(false); } }}
-          onKeyDown={(e) => { if (e.key === "Escape") setEditing(false); }}
-          className="rounded border border-gray-200 px-1 py-px text-xs text-gray-700 focus:border-indigo-400 focus:outline-none" />
-        {due && <button onClick={() => { onChange(null); setEditing(false); }} className="text-gray-500 hover:text-red-600">quitar</button>}
-        <button onClick={() => setEditing(false)} aria-label="Cancelar" className="text-gray-400 hover:text-gray-600">✕</button>
-      </span>
-    );
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (text.trim().length < 3 || saving) return;
+    setSaving(true);
+    const res = await post("/api/tasks/add", { text: text.trim(), category }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    setSaving(false);
+    if (!res?.ok) { setNote("No se ha podido guardar."); return; }
+    setText("");
+    setNote(data?.duplicate ? "Ya la tenías." : "");
+    await onSaved();
   }
 
-  if (!due) {
-    return <button onClick={() => setEditing(true)} className="text-gray-400 hover:text-indigo-600">+ fecha</button>;
-  }
-
-  const today = todayKey();
-  const tone = t.done ? "text-gray-400"
-    : due < today ? "font-medium text-red-600"
-    : due === today ? "font-medium text-amber-600"
-    : "text-gray-500";
-  const label = !t.done && due === today ? "vence hoy" : `vence ${formatDue(due)}`;
   return (
-    <button onClick={() => setEditing(true)} title="Cambiar fecha límite" className={`${tone} hover:underline`}>
-      {label}{!t.done && due < today && " · vencida"}
-    </button>
+    <form onSubmit={save} className="w-full sm:w-72">
+      <label className="flex min-h-12 items-center gap-2.5 rounded-full border border-gray-300 px-4 text-gray-600 focus-within:border-indigo-400">
+        <Icon name="plus" className="h-5 w-5 shrink-0" />
+        <input value={text} onChange={(e) => { setText(e.target.value); setNote(""); }} aria-label="Apunta una tarea" placeholder="Apunta una tarea"
+          maxLength={500} enterKeyHint="done" className="min-w-0 flex-1 bg-transparent text-base text-gray-900 outline-none placeholder:text-gray-500" />
+      </label>
+      {(saving || note) && <p role="status" className="mt-1.5 px-4 text-[13px] text-gray-600">{saving ? "Guardando…" : note}</p>}
+    </form>
   );
 }
