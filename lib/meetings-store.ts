@@ -129,6 +129,13 @@ export async function listMeetings(): Promise<{
   return { meetings, lastSyncedAt: meta.last_synced_at ?? null, syncStats };
 }
 
+/** Every standalone task exactly as stored, deleted ones included (for the backup). */
+export async function listStandaloneTaskRows(): Promise<Record<string, unknown>[]> {
+  await initDb();
+  const { rows } = await db().execute("SELECT * FROM standalone_tasks ORDER BY created_at DESC");
+  return rows.map((r) => ({ ...r }));
+}
+
 export async function createMeeting(data: { title: string; createdAt: string; summaryMarkdown: string }): Promise<MeetingMeta> {
   const client = db();
   await initDb();
