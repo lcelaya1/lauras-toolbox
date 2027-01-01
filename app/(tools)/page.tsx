@@ -99,7 +99,7 @@ export default function TodayPage() {
         </div>
       </header>
 
-      <div className="mb-10 grid gap-3.5 md:grid-cols-2">
+      <div className="mb-10 grid gap-x-13 gap-y-3.5 lg:grid-cols-[1.15fr_1fr]">
         <Summary href="/mail" icon="mail" {...mailSummary(mail, now)} />
         <Summary href="/tasks" icon="check" {...taskSummary(tasks && dueLeft, lateLeft, failed)} />
       </div>
@@ -164,7 +164,7 @@ function taskSummary(due: number | null, late: number, failed: boolean): Summary
 
 const Summary = ({ href, icon, n, title, detail }: SummaryText & { href: string; icon: React.ComponentProps<typeof Icon>["name"] }) => (
   <Link href={href} className="flex min-h-[76px] items-center gap-4 rounded-[18px] bg-indigo-50 px-5 py-4 hover:bg-indigo-100">
-    {n !== undefined && <span className="min-w-7 font-serif text-[44px] leading-none text-gray-900">{n}</span>}
+    {n !== undefined && <span className="min-w-7 font-serif text-[44px] lining-nums leading-none text-gray-900">{n}</span>}
     <span className="min-w-0 flex-1">
       <span className="block font-medium leading-snug text-gray-900">{title}</span>
       {detail && <span className="block text-sm text-gray-600">{detail}</span>}
