@@ -14,6 +14,7 @@ async function db(): Promise<Client> {
     "CREATE TABLE IF NOT EXISTS menu_weeks (week TEXT PRIMARY KEY, plan TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS menu_out (week TEXT NOT NULL, slot TEXT NOT NULL, PRIMARY KEY (week, slot))",
     "CREATE TABLE IF NOT EXISTS menu_checked (week TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY (week, item))",
+    "CREATE TABLE IF NOT EXISTS menu_photos (id TEXT PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL)",
   ], "write");
   return client;
 }
@@ -34,10 +35,11 @@ const keep = (client: Client, week: string, plan: Plan) =>
 export async function readWeek(asked?: string): Promise<MenuData | null> {
   const client = await db(), today = madridToday(), current = currentWeek(today), last = addDays(current, 7);
   const week = asked && asked <= last ? asked : current;
-  const [{ recipes, menus, ratings }, [weeks, out, checked]] = await Promise.all([base(client), client.batch([
+  const [{ recipes, menus, ratings }, [weeks, out, checked, photos]] = await Promise.all([base(client), client.batch([
     "SELECT week, plan FROM menu_weeks ORDER BY week",
     { sql: "SELECT slot FROM menu_out WHERE week = ?", args: [week] },
     { sql: "SELECT item FROM menu_checked WHERE week = ?", args: [week] },
+    "SELECT id FROM menu_photos",
   ], "read")]);
   if (!menus.length) return null;
   const saved = weeks.rows.find((w) => w.week === week);
@@ -46,7 +48,7 @@ export async function readWeek(asked?: string): Promise<MenuData | null> {
   const all = [...new Set([...weeks.rows.map((w) => String(w.week)), current, last])].filter((w) => w <= last).sort();
   return {
     today, current, week, prev: all.filter((w) => w < week).at(-1) ?? null, next: all.find((w) => w > week) ?? null,
-    plan, out: out.rows.map((x) => String(x.slot)), checked: checked.rows.map((x) => String(x.item)), ratings, recipes,
+    plan, out: out.rows.map((x) => String(x.slot)), checked: checked.rows.map((x) => String(x.item)), ratings, recipes, photos: photos.rows.map((x) => String(x.id)),
     choices: week > today ? menus.map((m) => ({ id: m.id, price: m.price, plan: planFor(m, recipes, ratings) })) : [],
   };
 }
@@ -96,7 +98,16 @@ export async function saveRecipes(recipes: { id: string }[], menus: { id: string
   await (await db()).batch([...recipes.map(put("menu_recipes")), ...menus.map(put("menu_menus"))], "write");
 }
 
-/** Everything, for the backup. */
+export async function readPhoto(id: string): Promise<{ type: string; data: string } | null> {
+  const { rows } = await (await db()).execute({ sql: "SELECT type, data FROM menu_photos WHERE id = ?", args: [id] });
+  return rows[0] ? { type: String(rows[0].type), data: String(rows[0].data) } : null;
+}
+
+export async function savePhoto(id: string, type: string, data: string): Promise<void> {
+  await (await db()).execute({ sql: "INSERT INTO menu_photos (id, type, data) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET type = excluded.type, data = excluded.data", args: [id, type, data] });
+}
+
+/** Everything but the pictures, for the backup. */
 export async function allMenus(): Promise<Record<string, Record<string, unknown>[]>> {
   const tables = ["menu_recipes", "menu_menus", "menu_ratings", "menu_weeks", "menu_out", "menu_checked"];
   const results = await (await db()).batch(tables.map((t) => `SELECT * FROM ${t}`), "read");

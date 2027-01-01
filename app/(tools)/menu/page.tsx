@@ -61,7 +61,7 @@ function WeeklyMenu() {
     );
   }
 
-  const { week, current, today, plan, out, recipes, ratings } = data;
+  const { week, current, today, plan, out, recipes, ratings, photos } = data;
   const past = week < current, ahead = week > today;
   const meals = mealsOf(plan, out, recipes);
 
@@ -75,7 +75,7 @@ function WeeklyMenu() {
   const slot = dish && (dish === SWEET ? { slot: SWEET, recipe: plan.sweet } : meals.find((m) => m.slot === dish));
   if (slot && recipes[slot.recipe]) {
     const skipped = out.includes(slot.slot);
-    return <RecipeView r={recipes[slot.recipe]} slot={slot.slot} meals={meals} skipped={skipped} past={past} stars={ratings[slot.recipe] ?? 0}
+    return <RecipeView r={recipes[slot.recipe]} photo={photos.includes(slot.recipe)} slot={slot.slot} meals={meals} skipped={skipped} past={past} stars={ratings[slot.recipe] ?? 0}
       onBack={() => go({})}
       onRate={(stars) => save({ recipe: slot.recipe, stars }, (d) => ({ ...d, ratings: { ...d.ratings, [slot.recipe]: stars } }))}
       onSkip={() => save({ week, slot: slot.slot, out: !skipped }, (d) => ({ ...d, out: skipped ? d.out.filter((s) => s !== slot.slot) : [...d.out, slot.slot] }))} />;
@@ -187,8 +187,8 @@ function Dish({ m, r, past, stars, open, place = "" }: { m: Meal; r: Recipe; pas
 
 const AGAIN = ["", "No volverá a salir", "No volverá a salir", "Saldrá de vez en cuando", "Volverá a salir", "Volverá a salir"];
 
-function RecipeView({ r, slot, meals, skipped, past, stars, onBack, onRate, onSkip }: {
-  r: Recipe; slot: string; meals: Meal[]; skipped: boolean; past: boolean; stars: number; onBack: () => void; onRate: (n: number) => void; onSkip: () => void;
+function RecipeView({ r, photo, slot, meals, skipped, past, stars, onBack, onRate, onSkip }: {
+  r: Recipe; photo: boolean; slot: string; meals: Meal[]; skipped: boolean; past: boolean; stars: number; onBack: () => void; onRate: (n: number) => void; onSkip: () => void;
 }) {
   const sweet = slot === SWEET;
   const mine = meals.filter((m) => m.recipe === r.id && !m.out);
@@ -207,6 +207,9 @@ function RecipeView({ r, slot, meals, skipped, past, stars, onBack, onRate, onSk
       )}
       <div className="mt-9 grid gap-x-12 gap-y-9 md:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)]">
         <section>
+          {photo && (
+            <img src={`/api/menu/photo?id=${encodeURIComponent(r.id)}`} alt="" width={640} height={640} className="mb-7 aspect-square w-full rounded-2xl bg-gray-50 object-cover" />
+          )}
           <Heading title="Qué lleva" />
           <ul className="border-t border-gray-200 pt-2.5 text-[15px]">
             {r.items.map((i) => <li key={i.name} className="flex justify-between gap-4 py-1.5"><span className="text-gray-900">{i.name}</span>{i.amount && <span className="text-right text-gray-600">{i.amount}</span>}</li>)}
@@ -217,7 +220,7 @@ function RecipeView({ r, slot, meals, skipped, past, stars, onBack, onRate, onSk
           <ol className="border-t border-gray-200 pt-2.5 text-[15px]">
             {r.steps.map((s, i) => <li key={i} className="flex gap-4 py-2 leading-normal"><span className="w-4 shrink-0 tabular-nums text-indigo-500">{i + 1}</span><span className="text-gray-900">{s}</span></li>)}
           </ol>
-          <a href={r.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block py-2 text-[15px] text-gray-900 underline underline-offset-4 hover:text-indigo-600">Ver la receta entera en la web de Mara</a>
+          <a href={r.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block py-2 text-[15px] text-gray-900 underline underline-offset-4 hover:text-indigo-600">{r.link.includes("maraolmoss.com/") ? "Ver la receta entera en la web de Mara" : "Ver la publicación de Mara"}</a>
         </section>
       </div>
       <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-gray-200 pt-5">

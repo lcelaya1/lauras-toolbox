@@ -23,6 +23,7 @@ export interface Meal { slot: string; day: number; recipe: string; cook: boolean
 export interface MenuData {
   today: string; current: string; week: string; prev: string | null; next: string | null;
   plan: Plan; out: string[]; checked: string[]; ratings: Ratings; recipes: Recipes;
+  photos: string[]; // recipes with a picture
   choices: { id: string; price: string; plan: Plan }[]; // only for a week that hasn't started
 }
 
