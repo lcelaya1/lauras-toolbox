@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Icon from "@/components/Icons";
 import type { MeetingMeta, Task, TaskCategory } from "@/lib/meetings-store";
 
 // Deleted tasks stay in the stored list (so saves keep them restorable) but are never shown.
@@ -66,7 +67,7 @@ function MarkdownNotes({ markdown }: { markdown: string }) {
     const heading = line.match(/^#{1,6}\s+(.*)$/);
     if (heading) {
       elements.push(
-        <h3 key={i} className="text-sm font-semibold text-gray-900 mt-5 mb-2 first:mt-0">
+        <h3 key={i} className="font-serif text-lg text-gray-900 mt-5 mb-1.5 first:mt-0">
           {inline(heading[1])}
         </h3>,
       );
@@ -82,7 +83,7 @@ function MarkdownNotes({ markdown }: { markdown: string }) {
         i++;
       }
       elements.push(
-        <ul key={`ul-${i}`} className="text-sm text-gray-800 leading-relaxed space-y-1">
+        <ul key={`ul-${i}`} className="text-[15px] text-gray-800 leading-relaxed space-y-1">
           {items.map((item, j) => (
             <li key={j} className="flex gap-1.5" style={{ paddingLeft: `${item.level * 0.75}rem` }}>
               <span className="text-gray-300 shrink-0 mt-0.5">{item.level > 0 ? "○" : "•"}</span>
@@ -101,7 +102,7 @@ function MarkdownNotes({ markdown }: { markdown: string }) {
       i++;
     } else {
       elements.push(
-        <p key={i} className="text-sm text-gray-800 leading-relaxed">{inline(line)}</p>,
+        <p key={i} className="text-[15px] text-gray-800 leading-relaxed">{inline(line)}</p>,
       );
       i++;
     }
@@ -339,13 +340,13 @@ export default function MeetingsPage() {
     <div className="flex h-full">
 
       {/* ── Left panel ── */}
-      <div className="w-72 shrink-0 border-r border-gray-100 bg-gray-50 flex flex-col">
-        <div className="px-4 py-4 border-b border-gray-100 flex items-start justify-between gap-2">
+      <div className={`${adding || selected ? "hidden md:flex" : "flex"} w-full md:w-72 shrink-0 md:border-r border-gray-100 flex-col`}>
+        <div className="px-5 pt-6 pb-3 flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h1 className="text-sm font-semibold text-gray-900">Mis reuniones</h1>
+            <h1 className="page-title !text-[26px]">Mis reuniones</h1>
             {lastSyncedAt ? (
               <p
-                className={`text-[10px] mt-0.5 ${syncIsLate(lastSyncedAt) ? "text-amber-600" : "text-gray-400"}`}
+                className={`text-xs mt-0.5 ${syncIsLate(lastSyncedAt) ? "text-amber-600" : "text-gray-400"}`}
                 title="Granola se sincroniza cada mañana con el morning brief"
               >
                 Sync Granola: {formatDate(lastSyncedAt)}
@@ -353,15 +354,13 @@ export default function MeetingsPage() {
                 {syncIsLate(lastSyncedAt) && " · revisa el morning brief"}
               </p>
             ) : (
-              <p className="text-[10px] text-gray-400 mt-0.5">Sin sincronizar</p>
+              <p className="text-xs text-gray-400 mt-0.5">Sin sincronizar</p>
             )}
-            {refreshNote && <p className="text-[10px] text-indigo-600 mt-0.5">{refreshNote}</p>}
+            {refreshNote && <p className="text-xs text-indigo-600 mt-0.5">{refreshNote}</p>}
           </div>
           <button onClick={handleRefresh} title="Actualizar lista (Granola se sincroniza cada mañana con el morning brief)"
             className="text-gray-400 hover:text-gray-600 transition-colors mt-0.5 shrink-0">
-            <svg viewBox="0 0 20 20" fill="currentColor" className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`}>
-              <path fillRule="evenodd" d="M15.312 11.424a5.5 5.5 0 01-9.201 2.466l-.312-.311h2.433a.75.75 0 000-1.5H3.989a.75.75 0 00-.75.75v4.242a.75.75 0 001.5 0v-2.43l.31.31a7 7 0 0011.712-3.138.75.75 0 00-1.449-.39zm1.23-3.723a.75.75 0 00.219-.53V2.929a.75.75 0 00-1.5 0V5.36l-.31-.31A7 7 0 003.239 8.188a.75.75 0 101.448.389A5.5 5.5 0 0113.89 6.11l.311.31h-2.432a.75.75 0 000 1.5h4.243a.75.75 0 00.53-.219z" clipRule="evenodd" />
-            </svg>
+            <Icon name="refresh" className={`w-5 h-5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
         </div>
 
@@ -377,22 +376,19 @@ export default function MeetingsPage() {
           ) : meetings.length === 0 ? (
             <div className="px-4 py-8 text-center">
               <p className="text-xs text-gray-400">No hay reuniones guardadas.</p>
-              <p className="text-xs text-gray-300 mt-1">Las reuniones de Granola llegan cada mañana con el morning brief.</p>
+              <p className="text-xs text-gray-400 mt-1">Las reuniones de Granola llegan cada mañana con el morning brief.</p>
             </div>
           ) : (
             meetings.map((m) => (
               <button
                 key={m.id}
                 onClick={() => { setSelectedId(m.id); setConfirming(null); setEditingNotes(false); setAdding(false); setActiveTab("tareas"); setAddingTask(false); setNewTaskText(""); }}
-                className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors
-                  ${selectedId === m.id ? "bg-indigo-50 border-r-2 border-indigo-500" : "hover:bg-gray-100"}`}
+                className={`list-row
+                  ${selectedId === m.id ? "list-row-active" : ""}`}
               >
-                <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5">
-                  <path fillRule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clipRule="evenodd" />
-                </svg>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-800 truncate">{m.title}</p>
-                  <p className="text-[10px] text-gray-400 mt-0.5">{formatDateShort(m.createdAt)}</p>
+                  <p className="text-sm text-gray-900 truncate">{m.title}</p>
+                  <p className="text-xs text-gray-400 mt-0.5">{formatDateShort(m.createdAt)}</p>
                 </div>
                 {liveTasks(m.tasks).some(t => !t.done) && (
                   <span className="shrink-0 mt-1 w-2 h-2 rounded-full bg-indigo-400" title="Tiene tareas pendientes" />
@@ -406,13 +402,10 @@ export default function MeetingsPage() {
         <div className="border-t border-gray-100">
           <button
             onClick={() => { setAdding(true); setSelectedId(null); setConfirming(null); }}
-            className={`w-full text-left px-4 py-3 flex items-center gap-3 transition-colors
-              ${adding ? "bg-indigo-50 border-r-2 border-indigo-500" : "hover:bg-gray-100"}`}
+            className={`list-row !items-center
+              ${adding ? "list-row-active" : ""}`}
           >
-            <svg viewBox="0 0 20 20" fill="currentColor"
-              className={`w-4 h-4 shrink-0 ${adding ? "text-indigo-500" : "text-gray-400"}`}>
-              <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
-            </svg>
+            <Icon name="plus" className={`w-5 h-5 shrink-0 ${adding ? "text-indigo-600" : "text-gray-500"}`} />
             <span className={`text-sm font-medium ${adding ? "text-indigo-700" : "text-gray-700"}`}>
               Añadir reunión
             </span>
@@ -421,13 +414,16 @@ export default function MeetingsPage() {
       </div>
 
       {/* ── Right panel ── */}
-      <div className="flex-1 overflow-hidden flex flex-col">
+      <div className={`${adding || selected ? "flex" : "hidden md:flex"} min-w-0 flex-1 overflow-hidden flex-col`}>
         {adding ? (
-          <div className="flex-1 overflow-y-auto px-8 py-6 max-w-xl">
-            <h2 className="text-base font-semibold text-gray-900 mb-5">Nueva reunión</h2>
+          <div className="flex-1 overflow-y-auto px-5 md:px-8 py-6 max-w-xl">
+            <button onClick={() => setAdding(false)} className="mb-4 flex items-center gap-1 text-sm text-gray-600 md:hidden">
+              <Icon name="back" className="-ml-1.5 h-5 w-5" /> Mis reuniones
+            </button>
+            <h2 className="detail-title mb-5">Nueva reunión</h2>
             <div className="flex flex-col gap-4">
               <div>
-                <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 block mb-1.5">Título</label>
+                <label className="label block mb-1.5">Título</label>
                 <input
                   autoFocus
                   value={newTitle}
@@ -437,7 +433,7 @@ export default function MeetingsPage() {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 block mb-1.5">Fecha</label>
+                <label className="label block mb-1.5">Fecha</label>
                 <input
                   type="datetime-local"
                   value={newDate}
@@ -446,7 +442,7 @@ export default function MeetingsPage() {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 block mb-1.5">Notas</label>
+                <label className="label block mb-1.5">Notas</label>
                 <textarea
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
@@ -458,13 +454,13 @@ export default function MeetingsPage() {
                 <button
                   onClick={handleAddManual}
                   disabled={saving || !newTitle.trim() || !newDate}
-                  className="text-sm px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-medium transition-colors"
+                  className="text-sm px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium transition-colors"
                 >
                   {saving ? "Guardando…" : "Guardar reunión"}
                 </button>
                 <button
                   onClick={() => { setAdding(false); setNewTitle(""); setNewDate(""); setNewNotes(""); }}
-                  className="text-sm px-5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 font-medium transition-colors"
+                  className="text-sm px-5 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium transition-colors"
                 >
                   Cancelar
                 </button>
@@ -472,13 +468,10 @@ export default function MeetingsPage() {
             </div>
           </div>
         ) : !selected ? (
-          <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center px-8">
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center px-5 md:px-8">
 
             <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-8 h-8 text-gray-300">
-                <path strokeLinecap="round" strokeLinejoin="round"
-                  d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 9v7.5" />
-              </svg>
+              <Icon name="calendar" className="w-8 h-8 text-indigo-500" />
             </div>
             <p className="text-sm text-gray-500">
               {meetings.length === 0 ? "Sincroniza desde Granola para ver tus reuniones" : "Selecciona una reunión"}
@@ -487,31 +480,32 @@ export default function MeetingsPage() {
         ) : (
           <>
             {/* Header */}
-            <div className="px-8 py-5 border-b border-gray-100 flex items-start justify-between gap-4 shrink-0">
+            <div className="px-5 md:px-8 pt-6 pb-4 flex items-start gap-2 shrink-0">
+              <button onClick={() => setSelectedId(null)} aria-label="Volver a la lista" className="-ml-2 shrink-0 p-1 text-gray-500 md:hidden">
+                <Icon name="back" />
+              </button>
+
               <div className="min-w-0 flex-1">
-                <h2 className="text-base font-semibold text-gray-900 leading-snug">{selected.title}</h2>
+                <h2 className="detail-title leading-snug">{selected.title}</h2>
                 <p className="text-xs text-gray-400 mt-0.5">{formatDate(selected.createdAt)}</p>
               </div>
               <button
                 onClick={() => handleDelete(selected.id)}
-                className={`shrink-0 text-xs px-3 py-1.5 rounded-lg font-medium transition-colors
-                  ${confirming === selected.id
-                    ? "bg-red-100 text-red-600 hover:bg-red-200"
-                    : "bg-gray-100 text-gray-500 hover:bg-gray-200"}`}
+                className={`shrink-0 ${confirming === selected.id ? "btn-danger" : "btn"}`}
               >
                 {confirming === selected.id ? "¿Segura?" : "Eliminar"}
               </button>
             </div>
 
             {/* Tabs bar */}
-            <div className="px-8 border-b border-gray-100 flex gap-1 shrink-0">
+            <div className="mx-5 md:mx-8 border-b border-gray-200 flex gap-6 shrink-0">
               {(["tareas", "notas"] as const).map((tab) => (
                 <button
                   key={tab}
                   onClick={() => { setActiveTab(tab); setEditingNotes(false); }}
-                  className={`px-4 py-2.5 text-xs font-semibold capitalize transition-colors border-b-2 -mb-px
+                  className={`pb-2 pt-1 font-serif text-lg transition-colors border-b-2 -mb-px
                     ${activeTab === tab
-                      ? "border-indigo-500 text-indigo-600"
+                      ? "border-indigo-600 text-gray-900"
                       : "border-transparent text-gray-400 hover:text-gray-600"}`}
                 >
                   {tab === "tareas" && liveTasks(selected.tasks).length > 0
@@ -529,15 +523,15 @@ export default function MeetingsPage() {
             )}
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto px-8 py-6 flex flex-col gap-6">
+            <div className="flex-1 overflow-y-auto px-5 md:px-8 py-6 flex flex-col gap-6">
 
               {/* Attendees — always visible */}
               {attendees.length > 0 && (
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-2">Asistentes</p>
+                  <p className="label mb-2">Asistentes</p>
                   <div className="flex flex-wrap gap-1.5">
                     {attendees.map((name) => (
-                      <span key={name} className="text-xs px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 font-medium">
+                      <span key={name} className="text-xs px-2.5 py-1 rounded-full border border-gray-200 text-gray-700">
                         {name}
                       </span>
                     ))}
@@ -582,11 +576,9 @@ export default function MeetingsPage() {
                             await openShortcut("Añadir todas a Reminders", payload);
                           }
                         }}
-                        className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-500 font-medium transition-colors"
+                        className="btn"
                       >
-                        <svg viewBox="0 0 16 16" fill="currentColor" className="w-3.5 h-3.5">
-                          <path fillRule="evenodd" d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1ZM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm9 1V5.5a1 1 0 0 0-2 0v4a1 1 0 0 0 .553.894l2.5 1.25a1 1 0 0 0 .894-1.788L9 9Z" clipRule="evenodd"/>
-                        </svg>
+                        <Icon name="bell" className="w-4 h-4" />
                         Enviar todas a Reminders ({liveTasks(selected.tasks).filter(t => !t.done).length})
                       </button>
                     </div>
@@ -607,7 +599,7 @@ export default function MeetingsPage() {
                       <div className="flex flex-col gap-5">
                         {orderedKeys.map((cat) => (
                           <div key={cat}>
-                            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-2">
+                            <p className="label mb-2">
                               {CATEGORY_LABELS[cat as TaskCategory] ?? cat}
                             </p>
                             <ul className="flex flex-col gap-1.5">
@@ -615,10 +607,10 @@ export default function MeetingsPage() {
                                 <li key={i} className="group flex items-start gap-2.5">
                                   <button
                                     onClick={() => handleToggleTask(selected.id, i)}
-                                    className={`mt-[4px] w-4 h-4 shrink-0 rounded border transition-colors flex items-center justify-center
+                                    className={`mt-[3px] w-[18px] h-[18px] shrink-0 rounded-full border transition-colors flex items-center justify-center
                                       ${task.done
                                         ? "bg-indigo-600 border-indigo-600"
-                                        : "border-gray-300 hover:border-indigo-400 bg-white"}`}
+                                        : "border-gray-400 hover:border-indigo-600 bg-white"}`}
                                   >
                                     {task.done && (
                                       <svg viewBox="0 0 12 12" fill="none" className="w-2.5 h-2.5">
@@ -628,7 +620,7 @@ export default function MeetingsPage() {
                                   </button>
                                   {editingTask?.meetingId === selected.id && editingTask?.index === i ? (
                                     <>
-                                      <span className="text-sm font-semibold text-gray-400 shrink-0 py-0.5 leading-snug">{cat} —</span>
+                                      <span className="text-sm font-medium text-gray-500 shrink-0 py-0.5 leading-snug">{cat}</span>
                                       <textarea
                                         autoFocus
                                         rows={1}
@@ -655,14 +647,14 @@ export default function MeetingsPage() {
                                       {/* Category label with dropdown */}
                                       <span className="relative shrink-0">
                                         {task.done ? (
-                                          <span className="text-sm font-semibold text-gray-400">{cat} —</span>
+                                          <span className="text-sm font-medium text-gray-500">{cat}</span>
                                         ) : (
                                           <>
                                             <button
                                               onClick={(e) => { e.stopPropagation(); setCategoryDropdown(categoryDropdown?.index === i && categoryDropdown?.meetingId === selected.id ? null : { meetingId: selected.id, index: i }); }}
-                                              className="text-sm font-semibold text-gray-400 hover:text-indigo-500 transition-colors"
+                                              className="text-sm font-medium text-gray-500 hover:text-indigo-500 transition-colors"
                                             >
-                                              {cat} —
+                                              {cat}
                                             </button>
                                             {categoryDropdown?.meetingId === selected.id && categoryDropdown?.index === i && (
                                               <>
@@ -691,7 +683,7 @@ export default function MeetingsPage() {
                                       >
                                         <span className={task.done ? "line-through" : ""}>{task.text}</span>
                                         {task.done && task.doneBy === "claude" && (
-                                          <span className="block mt-0.5 text-[11px] text-indigo-500 no-underline" title={task.doneEvidence}>
+                                          <span className="block mt-0.5 text-xs text-indigo-500 no-underline" title={task.doneEvidence}>
                                             ✓ Marcada por Claude{task.doneEvidence ? `: ${task.doneEvidence}` : ""}
                                           </span>
                                         )}
@@ -727,21 +719,17 @@ export default function MeetingsPage() {
                                         await openShortcut("Añadir a Reminders", payload);
                                       }
                                     }}
-                                    className="opacity-0 group-hover:opacity-100 transition-opacity text-gray-300 hover:text-orange-400 mt-0.5 shrink-0"
+                                    className="md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-gray-400 hover:text-indigo-600 mt-0.5 shrink-0"
                                     title="Enviar a Reminders"
                                   >
-                                    <svg viewBox="0 0 16 16" fill="currentColor" className="w-3.5 h-3.5">
-                                      <path fillRule="evenodd" d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1ZM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm9 1V5.5a1 1 0 0 0-2 0v4a1 1 0 0 0 .553.894l2.5 1.25a1 1 0 0 0 .894-1.788L9 9Z" clipRule="evenodd"/>
-                                    </svg>
+                                    <Icon name="bell" className="w-4 h-4" />
                                   </button>}
                                   <button
                                     onClick={() => handleDeleteTask(selected.id, i)}
-                                    className="opacity-0 group-hover:opacity-100 transition-opacity text-gray-300 hover:text-red-400 mt-0.5 shrink-0"
+                                    className="md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-gray-400 hover:text-red-600 mt-0.5 shrink-0"
                                     title="Eliminar tarea"
                                   >
-                                    <svg viewBox="0 0 16 16" fill="currentColor" className="w-3.5 h-3.5">
-                                      <path fillRule="evenodd" d="M5 3.25V4H2.75a.75.75 0 0 0 0 1.5h.3l.815 6.932A1.75 1.75 0 0 0 5.61 14h4.78a1.75 1.75 0 0 0 1.745-1.568L12.95 5.5h.3a.75.75 0 0 0 0-1.5H11v-.75A2.25 2.25 0 0 0 8.75 1h-1.5A2.25 2.25 0 0 0 5 3.25Zm2.25-.75a.75.75 0 0 0-.75.75V4h3v-.75a.75.75 0 0 0-.75-.75h-1.5ZM6.05 6a.75.75 0 0 1 .787.713l.275 5.5a.75.75 0 0 1-1.498.075l-.275-5.5A.75.75 0 0 1 6.05 6Zm3.9 0a.75.75 0 0 1 .712.787l-.275 5.5a.75.75 0 0 1-1.498-.075l.275-5.5A.75.75 0 0 1 9.95 6Z" clipRule="evenodd" />
-                                    </svg>
+                                    <Icon name="trash" className="w-4 h-4" />
                                   </button>
                                 </li>
                               ))}
@@ -757,13 +745,13 @@ export default function MeetingsPage() {
                   {/* Add task */}
                   {addingTask ? (
                     <div className="flex items-start gap-2.5 mt-3">
-                      <div className="mt-[4px] w-4 h-4 shrink-0 rounded border border-gray-200" />
+                      <div className="mt-[3px] w-[18px] h-[18px] shrink-0 rounded-full border border-gray-300" />
                       <span className="relative shrink-0">
                         <button
                           onClick={() => setShowCategoryPickerForNew(!showCategoryPickerForNew)}
-                          className="text-sm font-semibold text-gray-400 hover:text-indigo-500 transition-colors"
+                          className="text-sm font-medium text-gray-500 hover:text-indigo-500 transition-colors"
                         >
-                          {newTaskCategory} —
+                          {newTaskCategory}
                         </button>
                         {showCategoryPickerForNew && (
                           <>
@@ -803,9 +791,7 @@ export default function MeetingsPage() {
                       onClick={() => setAddingTask(true)}
                       className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-indigo-500 transition-colors mt-3"
                     >
-                      <svg viewBox="0 0 16 16" fill="currentColor" className="w-3.5 h-3.5">
-                        <path d="M8.75 3.75a.75.75 0 00-1.5 0v3.5h-3.5a.75.75 0 000 1.5h3.5v3.5a.75.75 0 001.5 0v-3.5h3.5a.75.75 0 000-1.5h-3.5v-3.5z" />
-                      </svg>
+                      <Icon name="plus" className="w-4 h-4" />
                       Añadir tarea
                     </button>
                   )}
@@ -816,11 +802,11 @@ export default function MeetingsPage() {
               {activeTab === "notas" && (
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Notas</p>
+                  <p className="label">Notas</p>
                   {!editingNotes && (
                     <button
                       onClick={() => { setNotesDraft(selected.summaryMarkdown); setEditingNotes(true); }}
-                      className="text-[10px] px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 font-medium transition-colors"
+                      className="btn"
                     >
                       Editar
                     </button>
@@ -838,13 +824,13 @@ export default function MeetingsPage() {
                       <button
                         onClick={handleSaveNotes}
                         disabled={savingNotes}
-                        className="text-xs px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-medium transition-colors"
+                        className="text-xs px-4 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium transition-colors"
                       >
                         {savingNotes ? "Guardando…" : "Guardar"}
                       </button>
                       <button
                         onClick={() => setEditingNotes(false)}
-                        className="text-xs px-4 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 font-medium transition-colors"
+                        className="text-xs px-4 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium transition-colors"
                       >
                         Cancelar
                       </button>
@@ -853,7 +839,7 @@ export default function MeetingsPage() {
                 ) : (
                   <MarkdownNotes markdown={selected.summaryMarkdown || selected.summary} />
                 )}
-                <p className="text-[10px] text-gray-300 mt-4">
+                <p className="text-xs text-gray-400 mt-4">
                   Guardado el {formatDate(selected.syncedAt)}
                 </p>
               </div>

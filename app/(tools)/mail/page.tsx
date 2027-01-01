@@ -13,7 +13,7 @@ interface AccountInfo {
 
 const STATUS: Record<AccountInfo["status"], { text: string; dot: string; tone: string }> = {
   connected: { text: "Conectada", dot: "bg-emerald-500", tone: "text-emerald-700" },
-  not_connected: { text: "Sin conectar", dot: "bg-gray-300", tone: "text-gray-500" },
+  not_connected: { text: "Sin conectar", dot: "bg-gray-400", tone: "text-gray-500" },
   needs_reconnect: { text: "Hay que reconectar", dot: "bg-amber-500", tone: "text-amber-700" },
   error: { text: "Error", dot: "bg-red-500", tone: "text-red-700" },
 };
@@ -75,16 +75,16 @@ export default function MailPage() {
   const personal = accounts?.filter((a) => a.kind === "imap") ?? [];
 
   return (
-    <div className="px-8 py-10 max-w-3xl">
+    <div className="page">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-900">Mis correos</h1>
+          <h1 className="page-title">Mis correos</h1>
           <p className="mt-1 text-sm text-gray-500">
             Buzones que el morning brief puede leer (solo lectura) para ver correos pendientes.
           </p>
         </div>
         <button onClick={load} disabled={loading}
-          className="shrink-0 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50 disabled:opacity-50">
+          className="btn shrink-0">
           {loading ? "Comprobando…" : "Comprobar estado"}
         </button>
       </div>
@@ -96,8 +96,8 @@ export default function MailPage() {
       )}
 
       <section className="mb-8">
-        <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">Teamlabs (Google Workspace)</h2>
-        <div className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
+        <h2 className="section-title mb-3">Teamlabs (Google Workspace)</h2>
+        <div className="card divide-y divide-gray-100">
           {accounts === null
             ? <p className="px-5 py-6 text-sm text-gray-400">Cargando…</p>
             : workspace.map((a) => <AccountRow key={a.email} a={a} onDisconnect={disconnect} />)}
@@ -105,8 +105,8 @@ export default function MailPage() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">Personal (IMAP)</h2>
-        <div className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
+        <h2 className="section-title mb-3">Personal (IMAP)</h2>
+        <div className="card divide-y divide-gray-100">
           {accounts === null
             ? <p className="px-5 py-6 text-sm text-gray-400">Cargando…</p>
             : personal.length
@@ -169,8 +169,8 @@ function PersonalRow({ a, onSaved }: { a: AccountInfo; onSaved: () => void }) {
         </div>
         {!open && (
           <button onClick={() => setOpen(true)}
-            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${failed
-              ? "bg-indigo-600 text-white hover:bg-indigo-500"
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${failed
+              ? "bg-indigo-600 text-white hover:bg-indigo-700"
               : "border border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
             {failed ? "Reconectar" : "Cambiar contraseña"}
           </button>
@@ -198,7 +198,7 @@ function PersonalRow({ a, onSaved }: { a: AccountInfo; onSaved: () => void }) {
           {error && <p className="text-xs text-red-700">{error}</p>}
           <div className="flex gap-2">
             <button type="submit" disabled={saving || password.replace(/\s+/g, "").length < 16}
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50">
+              className="rounded-full bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
               {saving ? "Probando con Gmail…" : "Probar y guardar"}
             </button>
             <button type="button" onClick={() => { setOpen(false); setPassword(""); setError(null); }}
@@ -216,13 +216,13 @@ function AccountRow({ a, onDisconnect }: { a: AccountInfo; onDisconnect?: (email
   const s = STATUS[a.status];
   const connectHref = `/api/mail/oauth/start?account=${encodeURIComponent(a.email)}`;
   return (
-    <div className="flex items-center justify-between gap-4 px-5 py-4">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-4">
       <div className="min-w-0">
         <p className="text-sm font-medium text-gray-900 truncate">{a.email}</p>
         <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${s.tone}`}>
           <span className={`inline-block h-1.5 w-1.5 rounded-full ${s.dot}`} />
           {s.text}
-          {a.status === "connected" && a.connected_at && <span className="text-gray-400">· desde {formatDate(a.connected_at)}</span>}
+          {a.status === "connected" && a.connected_at && <span className="hidden text-gray-400 sm:inline">· desde {formatDate(a.connected_at)}</span>}
         </p>
         {a.detail && a.status !== "connected" && <p className="mt-1 text-xs text-gray-500">{a.detail}</p>}
       </div>
@@ -232,9 +232,9 @@ function AccountRow({ a, onDisconnect }: { a: AccountInfo; onDisconnect?: (email
             <button onClick={() => onDisconnect(a.email)} className="text-xs text-gray-400 hover:text-gray-600">Desconectar</button>
           )}
           <a href={connectHref}
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${a.status === "connected"
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${a.status === "connected"
               ? "border border-gray-200 text-gray-600 hover:bg-gray-50"
-              : "bg-indigo-600 text-white hover:bg-indigo-500"}`}>
+              : "bg-indigo-600 text-white hover:bg-indigo-700"}`}>
             {a.status === "not_connected" ? "Conectar" : "Reconectar"}
           </a>
         </div>

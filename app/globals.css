@@ -1,19 +1,89 @@
 @import "tailwindcss";
 
+/* The whole look hangs from these values: "gray" is the neutral scale and
+   "indigo" the accent, so the pages keep using the usual Tailwind names. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --shell-from: #d3dfda;
+  --shell-to: #e6ebe3;
+
+  --n-50: #f8f8f5;
+  --n-100: #f0f1ec;
+  --n-200: #e4e6df;
+  --n-300: #c8ccc4;
+  --n-400: #757a72;
+  --n-500: #646960;
+  --n-600: #50554d;
+  --n-700: #3c413a;
+  --n-800: #2b2f2a;
+  --n-900: #1c201c;
+
+  --a-50: #eff4f1;
+  --a-100: #dde8e2;
+  --a-200: #c2d5cb;
+  --a-300: #9dbbac;
+  --a-400: #6f9684;
+  --a-500: #42705c;
+  --a-600: #2c5646;
+  --a-700: #214337;
+  --a-800: #19342a;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-newsreader);
+
+  --color-gray-50: var(--n-50);
+  --color-gray-100: var(--n-100);
+  --color-gray-200: var(--n-200);
+  --color-gray-300: var(--n-300);
+  --color-gray-400: var(--n-400);
+  --color-gray-500: var(--n-500);
+  --color-gray-600: var(--n-600);
+  --color-gray-700: var(--n-700);
+  --color-gray-800: var(--n-800);
+  --color-gray-900: var(--n-900);
+
+  --color-indigo-50: var(--a-50);
+  --color-indigo-100: var(--a-100);
+  --color-indigo-200: var(--a-200);
+  --color-indigo-300: var(--a-300);
+  --color-indigo-400: var(--a-400);
+  --color-indigo-500: var(--a-500);
+  --color-indigo-600: var(--a-600);
+  --color-indigo-700: var(--a-700);
+  --color-indigo-800: var(--a-800);
 }
 
+@layer base {
+  body { font-family: var(--font-geist-sans), system-ui, sans-serif; }
+  button, select, [type="checkbox"] { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { outline: 2px solid var(--a-400); outline-offset: 2px; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+}
 
-body {
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .shell { background: linear-gradient(160deg, var(--shell-from), var(--shell-to)); }
+
+  .page { @apply mx-auto max-w-3xl px-5 py-8 md:px-10 md:py-12; }
+  .page-title { @apply font-serif text-[32px] leading-tight tracking-tight text-gray-900; }
+  .detail-title { @apply font-serif text-2xl leading-snug tracking-tight text-gray-900; }
+  .section-title { @apply font-serif text-lg text-gray-900; }
+  .label { @apply text-xs font-medium text-gray-500; }
+  .card { @apply rounded-2xl border border-gray-200 bg-white; }
+
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-gray-200 bg-white px-3.5 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50; }
+  .btn-primary { @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50; }
+  .btn-danger { @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-100; }
+  .field { @apply rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-indigo-400; }
+
+  /* List + detail pages: side by side on a computer, one at a time on a phone */
+  .list-row { @apply mx-2 flex w-[calc(100%-1rem)] items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-gray-50; }
+  .list-row-active { @apply bg-indigo-50 hover:bg-indigo-50; }
+}
+
+@layer components {
+  .check { @apply h-[18px] w-[18px] shrink-0 appearance-none rounded-full border border-gray-400 bg-white bg-center bg-no-repeat transition-colors hover:border-indigo-600 checked:border-indigo-600 checked:bg-indigo-600; }
+  .check:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9.3l2.7 2.7L13 6.5'/%3E%3C/svg%3E"); }
 }

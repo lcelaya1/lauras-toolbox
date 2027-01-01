@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Icon from "@/components/Icons";
 import type { RecordingMeta } from "@/lib/blob-store";
 import { worthSummary } from "@/lib/summarize";
 
@@ -162,14 +163,12 @@ function UploadPanel({ onSaved }: { onSaved: () => void }) {
         </div>
       ) : files.length === 0 ? (
         /* ── Empty state ── */
-        <div className="flex-1 flex flex-col items-center justify-center gap-5 text-center px-8">
+        <div className="flex-1 flex flex-col items-center justify-center gap-5 text-center px-5 md:px-8">
           <button
             onClick={() => fileInputRef.current?.click()}
             className="w-20 h-20 rounded-2xl bg-gray-100 hover:bg-indigo-50 flex items-center justify-center transition-colors group"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-9 h-9 text-gray-300 group-hover:text-indigo-400 transition-colors">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-            </svg>
+            <Icon name="upload" className="w-8 h-8 text-indigo-500" />
           </button>
           <div>
             <p className="text-sm font-medium text-gray-600">Arrastra un audio o haz clic para seleccionar</p>
@@ -177,7 +176,7 @@ function UploadPanel({ onSaved }: { onSaved: () => void }) {
           </div>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition-colors"
+            className="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition-colors"
           >
             Seleccionar archivo
           </button>
@@ -185,13 +184,13 @@ function UploadPanel({ onSaved }: { onSaved: () => void }) {
       ) : (
         /* ── File list ── */
         <>
-          <div className="px-8 py-5 border-b border-gray-100 flex items-center justify-between gap-4 shrink-0">
-            <h2 className="text-base font-semibold text-gray-900">
+          <div className="px-5 md:px-8 py-5 border-b border-gray-100 flex items-center justify-between gap-4 shrink-0">
+            <h2 className="detail-title">
               {files.length === 1 ? files[0].name : `${files.length} archivos`}
             </h2>
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="text-xs px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors text-gray-600 font-medium"
+              className="btn"
             >
               + Añadir
             </button>
@@ -204,13 +203,13 @@ function UploadPanel({ onSaved }: { onSaved: () => void }) {
                 {files.map((f) => (
                   <button key={f.id} onClick={() => setSelectedId(f.id)}
                     className={`w-full text-left px-4 py-2.5 flex items-start gap-2.5 transition-colors
-                      ${selectedId === f.id ? "bg-indigo-50 border-r-2 border-indigo-500" : "hover:bg-gray-50"}`}>
+                      ${selectedId === f.id ? "bg-indigo-50" : "hover:bg-gray-50"}`}>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-medium text-gray-800 truncate">{f.name}</p>
-                      <p className="text-[10px] mt-0.5">
+                      <p className="text-xs mt-0.5">
                         {f.status === "uploading" && <span className="text-indigo-400">Subiendo…</span>}
-                        {f.status === "done" && <span className="text-green-500">✓ Guardada</span>}
-                        {f.status === "error" && <span className="text-red-400">Error</span>}
+                        {f.status === "done" && <span className="text-green-700">✓ Guardada</span>}
+                        {f.status === "error" && <span className="text-red-600">Error</span>}
                         {f.status === "idle" && <span className="text-gray-400">Esperando…</span>}
                       </p>
                     </div>
@@ -220,7 +219,7 @@ function UploadPanel({ onSaved }: { onSaved: () => void }) {
             )}
 
             {/* Content area */}
-            <div className="flex-1 overflow-y-auto px-8 py-6">
+            <div className="flex-1 overflow-y-auto px-5 md:px-8 py-6">
               {!selected ? null
                 : selected.status === "uploading" ? (
                   <div className="flex flex-col items-center justify-center h-full gap-3">
@@ -261,7 +260,7 @@ function StorageMeter({ usage }: { usage: { usedBytes: number; limitBytes: numbe
   const near = ratio >= 0.8;
   return (
     <div className="px-4 py-3 border-t border-gray-100">
-      <p className={`text-[10px] ${full ? "text-red-600" : near ? "text-amber-600" : "text-gray-400"}`}>
+      <p className={`text-xs ${full ? "text-red-600" : near ? "text-amber-600" : "text-gray-400"}`}>
         {gb(usage.usedBytes)} GB de {gb(usage.limitBytes)} GB
       </p>
       <div className="h-1 mt-1.5 rounded-full bg-gray-200 overflow-hidden">
@@ -269,7 +268,7 @@ function StorageMeter({ usage }: { usage: { usedBytes: number; limitBytes: numbe
           style={{ width: `${Math.min(100, Math.max(1, ratio * 100))}%` }} />
       </div>
       {near && (
-        <p className={`text-[10px] mt-1.5 ${full ? "text-red-600" : "text-amber-600"}`}>
+        <p className={`text-xs mt-1.5 ${full ? "text-red-600" : "text-amber-600"}`}>
           {full
             ? "Freno alcanzado: no se guardan audios nuevos, tampoco los del iPhone. Borra antiguos o sube el freno."
             : "Te acercas al freno. Borra audios antiguos o súbelo."}
@@ -307,7 +306,7 @@ function AudioPlayer({ id, durationMs }: { id: string; durationMs?: number }) {
     if (dur && isFinite(dur)) { a.currentTime = ratio * dur; setProgress(ratio); }
   }
 
-  if (audioError) return <p className="text-xs text-red-400">No se pudo cargar el audio.</p>;
+  if (audioError) return <p className="text-xs text-red-600">No se pudo cargar el audio.</p>;
 
   return (
     <div className="flex items-center gap-3">
@@ -325,7 +324,7 @@ function AudioPlayer({ id, durationMs }: { id: string; durationMs?: number }) {
         onEnded={() => { setPlaying(false); setProgress(0); setCurrentTime(0); }}
         onError={() => setAudioError(true)} />
       <button onClick={togglePlay}
-        className="flex items-center justify-center w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shrink-0 transition-colors">
+        className="flex items-center justify-center w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 transition-colors">
         {playing
           ? <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M6 4a1 1 0 00-1 1v10a1 1 0 002 0V5a1 1 0 00-1-1zm8 0a1 1 0 00-1 1v10a1 1 0 002 0V5a1 1 0 00-1-1z" /></svg>
           : <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 ml-0.5"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" /></svg>}
@@ -334,7 +333,7 @@ function AudioPlayer({ id, durationMs }: { id: string; durationMs?: number }) {
         <div className="relative h-1.5 bg-gray-200 rounded-full cursor-pointer" onClick={handleSeek}>
           <div className="absolute inset-y-0 left-0 bg-indigo-500 rounded-full transition-all" style={{ width: `${progress * 100}%` }} />
         </div>
-        <div className="flex justify-between text-[10px] text-gray-400">
+        <div className="flex justify-between text-xs text-gray-400">
           <span>{fmtTime(currentTime)}</span>
           <span>{durSec ? `−${fmtTime(Math.max(0, durSec - currentTime))}` : "—"}</span>
         </div>
@@ -553,21 +552,19 @@ export default function RecordingsPage() {
     <div className="flex h-full">
 
       {/* ── Left panel ── */}
-      <div className="w-72 shrink-0 border-r border-gray-100 bg-gray-50 flex flex-col">
-        <div className="px-4 py-4 border-b border-gray-100 flex items-start justify-between">
+      <div className={`${view === "upload" || selected ? "hidden md:flex" : "flex"} w-full md:w-72 shrink-0 md:border-r border-gray-100 flex-col`}>
+        <div className="px-5 pt-6 pb-3 flex items-start justify-between">
           <div>
-            <h1 className="text-sm font-semibold text-gray-900">Mis grabaciones</h1>
+            <h1 className="page-title !text-[26px]">Mis grabaciones</h1>
             {lastLoadedAt ? (
-              <p className="text-[10px] text-gray-400 mt-0.5">Sync: {formatDate(lastLoadedAt)}</p>
+              <p className="text-xs text-gray-400 mt-0.5">Sync: {formatDate(lastLoadedAt)}</p>
             ) : (
-              <p className="text-[10px] text-gray-400 mt-0.5">Grabaciones del iPhone y del Transcriptor</p>
+              <p className="text-xs text-gray-400 mt-0.5">Grabaciones del iPhone y del Transcriptor</p>
             )}
           </div>
           <button onClick={load} title="Actualizar"
             className="text-gray-400 hover:text-gray-600 transition-colors mt-0.5">
-            <svg viewBox="0 0 20 20" fill="currentColor" className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}>
-              <path fillRule="evenodd" d="M15.312 11.424a5.5 5.5 0 01-9.201 2.466l-.312-.311h2.433a.75.75 0 000-1.5H3.989a.75.75 0 00-.75.75v4.242a.75.75 0 001.5 0v-2.43l.31.31a7 7 0 0011.712-3.138.75.75 0 00-1.449-.39zm1.23-3.723a.75.75 0 00.219-.53V2.929a.75.75 0 00-1.5 0V5.36l-.31-.31A7 7 0 003.239 8.188a.75.75 0 101.448.389A5.5 5.5 0 0113.89 6.11l.311.31h-2.432a.75.75 0 000 1.5h4.243a.75.75 0 00.53-.219z" clipRule="evenodd" />
-            </svg>
+            <Icon name="refresh" className={`w-5 h-5 ${loading ? "animate-spin" : ""}`} />
           </button>
         </div>
 
@@ -584,18 +581,15 @@ export default function RecordingsPage() {
             <button
               key={rec.id}
               onClick={() => { setSelectedId(rec.id); setView("recording"); setConfirming(null); }}
-              className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors
-                ${view === "recording" && selectedId === rec.id ? "bg-indigo-50 border-r-2 border-indigo-500" : "hover:bg-gray-100"}`}
+              className={`list-row
+                ${view === "recording" && selectedId === rec.id ? "list-row-active" : ""}`}
             >
-              <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5">
-                <path d="M7 4a3 3 0 016 0v6a3 3 0 11-6 0V4zm-2 6a.75.75 0 00-1.5 0 6.5 6.5 0 0013 0 .75.75 0 00-1.5 0 5 5 0 01-10 0z" />
-              </svg>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-gray-800 truncate">{rec.name}</p>
-                <p className="text-[10px] text-gray-400 mt-0.5">{formatDate(rec.date)}</p>
-                {formatDuration(rec.durationMs) && (
-                  <p className="text-[10px] text-gray-300">{formatDuration(rec.durationMs)}</p>
-                )}
+                <p className="text-sm text-gray-900 truncate">{rec.name}</p>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {formatDate(rec.date)}
+                  {formatDuration(rec.durationMs) && ` · ${formatDuration(rec.durationMs)}`}
+                </p>
               </div>
             </button>
           ))}
@@ -607,14 +601,10 @@ export default function RecordingsPage() {
         <div className="border-t border-gray-100">
           <button
             onClick={() => { setView("upload"); setConfirming(null); }}
-            className={`w-full text-left px-4 py-3 flex items-center gap-3 transition-colors
-              ${view === "upload" ? "bg-indigo-50 border-r-2 border-indigo-500" : "hover:bg-gray-100"}`}
+            className={`list-row !items-center
+              ${view === "upload" ? "list-row-active" : ""}`}
           >
-            <svg viewBox="0 0 20 20" fill="currentColor"
-              className={`w-4 h-4 shrink-0 ${view === "upload" ? "text-indigo-500" : "text-gray-400"}`}>
-              <path d="M9.25 13.25a.75.75 0 001.5 0V4.636l2.955 3.129a.75.75 0 001.09-1.03l-4.25-4.5a.75.75 0 00-1.09 0l-4.25 4.5a.75.75 0 101.09 1.03L9.25 4.636v8.614z" />
-              <path d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z" />
-            </svg>
+            <Icon name="upload" className={`w-5 h-5 shrink-0 ${view === "upload" ? "text-indigo-600" : "text-gray-500"}`} />
             <span className={`text-sm font-medium ${view === "upload" ? "text-indigo-700" : "text-gray-700"}`}>
               Subir audio
             </span>
@@ -623,23 +613,28 @@ export default function RecordingsPage() {
       </div>
 
       {/* ── Right panel ── */}
-      <div className="flex-1 overflow-hidden flex flex-col">
+      <div className={`${view === "upload" || selected ? "flex" : "hidden md:flex"} min-w-0 flex-1 overflow-hidden flex-col`}>
         {view === "upload" ? (
-          <UploadPanel onSaved={load} />
+          <>
+            <button onClick={() => { setView("recording"); setSelectedId(null); }} className="flex items-center gap-1 px-4 pt-5 text-sm text-gray-600 md:hidden">
+              <Icon name="back" /> Mis grabaciones
+            </button>
+            <UploadPanel onSaved={load} />
+          </>
         ) : !selected ? (
-          <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center px-8">
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center px-5 md:px-8">
             <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-8 h-8 text-gray-300">
-                <path strokeLinecap="round" strokeLinejoin="round"
-                  d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z" />
-              </svg>
+              <Icon name="mic" className="w-8 h-8 text-indigo-500" />
             </div>
             <p className="text-sm text-gray-500">Selecciona una grabación</p>
           </div>
         ) : (
           <>
-            <div className="px-8 py-5 border-b border-gray-100 flex items-center justify-between gap-4 shrink-0">
-              <div className="min-w-0 flex-1">
+            <div className="px-5 md:px-8 pt-6 pb-5 flex flex-wrap items-start gap-x-2 gap-y-4 shrink-0">
+              <button onClick={() => setSelectedId(null)} aria-label="Volver a la lista" className="-ml-2 shrink-0 p-1 text-gray-500 md:hidden">
+                <Icon name="back" />
+              </button>
+              <div className="min-w-0 flex-1 basis-52">
                 {editingName ? (
                   <input
                     ref={nameInputRef}
@@ -650,13 +645,13 @@ export default function RecordingsPage() {
                       if (e.key === "Enter") saveEditingName();
                       if (e.key === "Escape") setEditingName(false);
                     }}
-                    className="text-base font-semibold text-gray-900 w-full border-b border-indigo-400 outline-none bg-transparent pb-0.5"
+                    className="detail-title w-full border-b border-indigo-400 outline-none bg-transparent pb-0.5"
                   />
                 ) : (
                   <h2
                     onClick={startEditingName}
                     title="Haz clic para editar"
-                    className="text-base font-semibold text-gray-900 truncate cursor-text hover:text-indigo-600 transition-colors"
+                    className="detail-title cursor-text hover:text-indigo-600 transition-colors"
                   >
                     {selected.name}
                   </h2>
@@ -666,19 +661,19 @@ export default function RecordingsPage() {
                   {selectedSize !== null && ` · ${(selectedSize / 1024 / 1024).toFixed(1)} MB`}
                 </p>
               </div>
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 {selected.transcript && (
                   <>
                     <button onClick={() => copy(selected.transcript)}
-                      className="text-xs px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors text-gray-600 font-medium">
+                      className="btn">
                       {copied ? "✓ Copiado" : "Copiar"}
                     </button>
                     <button onClick={() => downloadTxt(selected.name, selected.transcript)}
-                      className="text-xs px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors text-gray-600 font-medium">
+                      className="btn">
                       .txt
                     </button>
                     <button onClick={() => downloadPdf(selected.name, formatDate(selected.date), selected.transcript)}
-                      className="text-xs px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors text-gray-600 font-medium">
+                      className="btn">
                       PDF
                     </button>
                   </>
@@ -687,44 +682,42 @@ export default function RecordingsPage() {
                   <button
                     onClick={() => handleSplit(selected)}
                     disabled={splitting}
-                    className="text-xs px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors text-gray-600 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="btn disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {splitting ? splitStep : "Dividir en 2"}
                   </button>
                 )}
                 <button onClick={() => handleDelete(selected.id)}
-                  className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors
-                    ${confirming === selected.id ? "bg-red-100 text-red-600 hover:bg-red-200" : "bg-gray-100 text-gray-500 hover:bg-gray-200"}`}>
+                  className={confirming === selected.id ? "btn-danger" : "btn"}>
                   {confirming === selected.id ? "¿Segura?" : "Eliminar"}
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto px-8 py-6 flex flex-col gap-6">
-              <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
+            <div className="flex-1 overflow-y-auto px-5 md:px-8 pb-10 flex flex-col gap-7">
+              <div className="card p-4">
                 <AudioPlayer id={selected.id} durationMs={selected.durationMs} />
               </div>
               {selected.summary ? (
-                <div className="rounded-xl bg-indigo-50 border border-indigo-100 px-5 py-4">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-400 mb-2">Resumen</p>
-                  <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{selected.summary}</p>
+                <div className="rounded-2xl bg-indigo-50 px-5 py-4">
+                  <p className="section-title mb-1.5">Resumen</p>
+                  <p className="text-[15px] text-gray-800 leading-relaxed whitespace-pre-wrap">{selected.summary}</p>
                 </div>
               ) : needsSummary(selected) && (
                 <button onClick={() => handleSummarize(selected.id)} disabled={summarizing === selected.id}
-                  className="self-start text-xs px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors text-gray-600 font-medium disabled:opacity-50">
+                  className="self-start btn disabled:opacity-50">
                   {summarizing === selected.id || isFresh(selected) ? "Resumiendo…" : "Hacer resumen"}
                 </button>
               )}
               {selected.transcript ? (
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-3">Transcripción</p>
-                  <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{selected.transcript}</p>
+                  <p className="section-title mb-2">Transcripción</p>
+                  <p className="text-[15px] text-gray-800 leading-relaxed whitespace-pre-wrap max-w-[68ch]">{selected.transcript}</p>
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center py-10 text-center gap-3">
                   <p className="text-sm text-gray-400">{isFresh(selected) ? "Se está transcribiendo sola. Tardará unos segundos." : "Esta grabación no tiene transcripción."}</p>
                   <button onClick={() => handleTranscribe(selected.id)} disabled={transcribing === selected.id}
-                    className="flex items-center gap-2 text-sm px-5 py-2.5 rounded-xl bg-indigo-600
-                      hover:bg-indigo-500 disabled:opacity-60 text-white font-medium transition-colors">
+                    className="flex items-center gap-2 btn-primary">
                     {transcribing === selected.id ? (
                       <><svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -732,7 +725,7 @@ export default function RecordingsPage() {
                       </svg>Transcribiendo…</>
                     ) : "Transcribir ahora"}
                   </button>
-                  {transcribeError && <p className="text-xs text-red-400">{transcribeError}</p>}
+                  {transcribeError && <p className="text-xs text-red-600">{transcribeError}</p>}
                 </div>
               )}
             </div>
