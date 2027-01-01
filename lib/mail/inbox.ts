@@ -8,21 +8,25 @@ export interface WaitingMail {
 export interface Sender { id: string; account: string; name: string; subject: string; count: number; link: string }
 export interface Inbox { account: string; total: number; waiting: WaitingMail[]; clean: Sender[]; partial: boolean }
 
-export const FIRST_FROM = 5; // score from which a mail goes to "Contesta primero"
+export const FIRST_FROM = 6; // score from which a mail goes to "Contesta primero"
+
+// Words that ask for something, in Spanish, Catalan and English. Links are left out: they carry "?" too.
+const ASKS = /\?|\b(puedes|podr[ií]as|pod[eé]is|podr[ií]ais|necesit\w+|confirm(a|as|ar|arme|arnos|es|emos)|me dices|nos dices|dime|decidme|av[ií]same|env[ií]a(me|nos)|p[aá]sa(me|nos)|urgente|pots|podries|necessit\w+|can you|could you|please|let me know)\b/i;
+export const asks = (text: string) => ASKS.test(text.replace(/https?:\S+/g, " "));
 
 /**
  * How much a mail needs Laura's answer. All of them are from a person who wrote last.
- * 2 addressed to the account; 2 the account had already written in the thread; and 1 each for asking
- * something, waiting two days or more, a programme's mailbox and a sender from Teamlabs.
+ * 3 for asking something, 2 when addressed to the account, and 1 each when the account had already
+ * written in the thread and for a programme's mailbox. A few days waiting adds a bit; over two weeks, it's old.
  */
 export function importance(a: MailAccount, t: ThreadMeta, s: ThreadSummary, now = Date.now()): number {
   const last = t.messages.filter((m) => !m.isDraft).at(-1)!;
-  return (last.to.some((x) => x.email === a.email) ? 2 : 0)
-    + (t.messages.some((m) => m.fromAccount && !m.isDraft) ? 2 : 0)
-    + (/\?/.test(`${s.subject} ${s.snippet}`) ? 1 : 0)
-    + (now - Date.parse(s.last_message_at) >= 2 * 86_400_000 ? 1 : 0)
+  const days = (now - Date.parse(s.last_message_at)) / 86_400_000;
+  return (asks(`${last.subject} ${s.snippet}`) ? 3 : 0)
+    + (last.to.some((x) => x.email === a.email) ? 2 : 0)
+    + (t.messages.some((m) => m.fromAccount && !m.isDraft) ? 1 : 0)
     + (a.program ? 1 : 0)
-    + (/@teamlabs\.es$/.test(last.from.email) ? 1 : 0);
+    + (days > 14 ? -1 : days >= 2 ? 0.5 : 0);
 }
 
 const INVITE = /^(re: )?(invitaci[oó]n|invitation|evento|updated invitation|cancel|acept|accepted|rechaz|declin|provisional|tentative)/i;
