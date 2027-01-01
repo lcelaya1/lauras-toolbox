@@ -36,6 +36,11 @@ export async function GET(req: NextRequest) {
     if (!tokens.refreshToken) return back(req, { error: "no_refresh_token", account: email });
 
     await saveRefreshToken(email, tokens.refreshToken);
+    if (pending.from === "hoy") {
+      const res = NextResponse.redirect(new URL("/", req.nextUrl));
+      clearCookie(res, COOKIE.mailOauth);
+      return res;
+    }
     return back(req, { connected: email });
   } catch (e) {
     console.error("Gmail connection failed:", e instanceof Error ? e.message : "unknown error");

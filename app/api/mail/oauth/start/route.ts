@@ -5,7 +5,7 @@ import { COOKIE, setSignedCookie } from "@/lib/auth/session";
 import { isWorkspaceAccount } from "@/lib/mail/common";
 import { gmailAuthUrl } from "@/lib/mail/google";
 
-export interface MailOauthState { state: string; verifier: string; account: string }
+export interface MailOauthState { state: string; verifier: string; account: string; from?: "hoy" }
 
 // Starts the Gmail (read-only) connection for one of the allowed Workspace accounts.
 // Protected by proxy.ts: only a signed-in Toolbox user gets here.
@@ -14,7 +14,8 @@ export function GET(req: NextRequest) {
   if (!isWorkspaceAccount(account)) {
     return NextResponse.redirect(new URL("/mail?error=unknown_account", req.nextUrl));
   }
-  const pending: MailOauthState = { state: randomToken(), verifier: randomToken(48), account };
+  const pending: MailOauthState = { state: randomToken(), verifier: randomToken(48), account,
+    ...(req.nextUrl.searchParams.get("from") === "hoy" ? { from: "hoy" as const } : {}) };
   const res = NextResponse.redirect(gmailAuthUrl({
     redirectUri: `${issuer(req)}/api/mail/oauth/callback`,
     state: pending.state,

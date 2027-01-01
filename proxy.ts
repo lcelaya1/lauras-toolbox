@@ -20,7 +20,7 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/mail/:path*", "/api/mail/:path*", "/tasks/:path*", "/api/tasks/list", "/api/tasks/toggle", "/api/tasks/add", "/api/tasks/due-date",
+  matcher: ["/", "/api/today/:path*", "/mail/:path*", "/api/mail/:path*", "/tasks/:path*", "/api/tasks/list", "/api/tasks/toggle", "/api/tasks/add", "/api/tasks/due-date",
     "/api/tasks/update", "/api/tasks/delete", "/api/tasks/restore", "/api/tasks/deleted",
     "/api/tasks/reminder-link", "/api/tasks/all-reminder-links", "/api/tasks/send-to-reminders",
     "/meetings/:path*", "/api/meetings/:path*", "/recordings/:path*", "/api/recordings/:path*", "/audio/:path*", "/api/transcribe"],

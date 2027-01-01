@@ -129,6 +129,30 @@ export async function listMeetings(): Promise<{
   return { meetings, lastSyncedAt: meta.last_synced_at ?? null, syncStats };
 }
 
+export interface PreviousMeeting { id: string; title: string; createdAt: string; summaryMarkdown: string }
+
+const titleKey = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+/** For each title, the latest saved meeting with that same title before the given moment. */
+export async function findPreviousMeetings(titles: string[], before: string): Promise<Map<string, PreviousMeeting>> {
+  const out = new Map<string, PreviousMeeting>();
+  const wanted = new Map(titles.map((t) => [titleKey(t), t]));
+  wanted.delete("");
+  if (!wanted.size) return out;
+  await initDb();
+  const client = db();
+  const { rows } = await client.execute({
+    sql: "SELECT id, title FROM meetings WHERE created_at < ? AND summary_markdown != '' ORDER BY created_at DESC", args: [before],
+  });
+  for (const r of rows) {
+    const title = wanted.get(titleKey(String(r.title)));
+    if (!title || out.has(title)) continue;
+    const full = (await client.execute({ sql: "SELECT created_at, summary_markdown FROM meetings WHERE id = ?", args: [r.id] })).rows[0];
+    if (full) out.set(title, { id: String(r.id), title: String(r.title), createdAt: String(full.created_at), summaryMarkdown: String(full.summary_markdown) });
+  }
+  return out;
+}
+
 /** Every standalone task exactly as stored, deleted ones included (for the backup). */
 export async function listStandaloneTaskRows(): Promise<Record<string, unknown>[]> {
   await initDb();

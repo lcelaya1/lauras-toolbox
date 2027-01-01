@@ -8,6 +8,9 @@ import { getRefreshToken, setAccountStatus } from "./store";
 // Gmail API (read-only scope) for the Workspace accounts. Uses the Internal project's OAuth client.
 
 export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+// Laura's own calendar, for the "Hoy" page. Asked for together with Gmail on this one account.
+export const CALENDAR_ACCOUNT = "laura.celaya@teamlabs.es";
+export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly";
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -29,7 +32,7 @@ export function gmailAuthUrl(p: { redirectUri: string; state: string; codeChalle
     client_id: credentials().id,
     redirect_uri: p.redirectUri,
     response_type: "code",
-    scope: GMAIL_SCOPE,
+    scope: p.loginHint === CALENDAR_ACCOUNT ? `${GMAIL_SCOPE} ${CALENDAR_SCOPE}` : GMAIL_SCOPE,
     access_type: "offline",
     prompt: "consent",
     state: p.state,
@@ -67,6 +70,9 @@ export async function gmailProfileEmail(accessToken: string): Promise<string> {
 
 // Access tokens are cached per serverless instance; refresh tokens stay encrypted in Turso.
 const accessTokens = new Map<string, { token: string; expiresAt: number }>();
+
+// After a 401/403: the next call gets a fresh token, with the permissions of the latest connection.
+export const forgetAccessToken = (account: string) => accessTokens.delete(account);
 
 export async function accessTokenFor(account: string): Promise<string> {
   const cached = accessTokens.get(account);

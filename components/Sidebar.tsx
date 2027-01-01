@@ -4,16 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon, { type IconName } from "./Icons";
 
-const tools: { href: string; label: string; short: string; icon: IconName }[] = [
-  { href: "/recordings", label: "Mis grabaciones", short: "Grabaciones", icon: "mic" },
-  { href: "/meetings", label: "Mis reuniones", short: "Reuniones", icon: "calendar" },
-  { href: "/tasks", label: "Mis tareas", short: "Tareas", icon: "check" },
-  { href: "/mail", label: "Mis correos", short: "Correos", icon: "mail" },
+const tools: { href: string; label: string; icon: IconName }[] = [
+  { href: "/", label: "Hoy", icon: "sun" },
+  { href: "/tasks", label: "Tareas", icon: "check" },
+  { href: "/meetings", label: "Reuniones", icon: "calendar" },
+  { href: "/recordings", label: "Grabaciones", icon: "mic" },
+  { href: "/mail", label: "Correos", icon: "mail" },
 ];
 
 export default function Sidebar() {
   const path = usePathname();
-  const isActive = (href: string) => path === href || path.startsWith(href + "/");
+  const isActive = (href: string) => path === href || (href !== "/" && path.startsWith(href + "/"));
 
   return (
     <>
@@ -44,7 +45,7 @@ export default function Sidebar() {
         </div>
       </aside>
 
-      {/* Phone: the same four sections as a bar at the bottom */}
+      {/* Phone: the same sections as a bar at the bottom */}
       <nav className="order-last flex shrink-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden">
         {tools.map((t) => {
           const active = isActive(t.href);
@@ -52,7 +53,7 @@ export default function Sidebar() {
             <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
               className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] ${active ? "bg-white font-medium text-gray-900" : "text-gray-600"}`}>
               <Icon name={t.icon} className={`h-5 w-5 ${active ? "text-indigo-600" : ""}`} />
-              {t.short}
+              {t.label}
             </Link>
           );
         })}

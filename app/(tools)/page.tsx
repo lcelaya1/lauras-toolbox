@@ -1,30 +1,314 @@
+"use client";
+
 import Link from "next/link";
-import Icon, { type IconName } from "@/components/Icons";
+import { useCallback, useEffect, useState } from "react";
+import Icon from "@/components/Icons";
+import type { TodayCalendar, TodayEvent } from "@/lib/calendar";
+import type { TaskView } from "@/lib/meetings-tasks";
 
-const tools: { href: string; icon: IconName; tint: string; title: string; description: string }[] = [
-  { href: "/recordings", icon: "mic", tint: "from-[#cfded8] to-[#e9eee4]", title: "Mis grabaciones", description: "Tus audios, con resumen y transcripción." },
-  { href: "/meetings", icon: "calendar", tint: "from-[#f1e3c6] to-[#f8f2e4]", title: "Mis reuniones", description: "Las notas de Granola, guardadas para siempre." },
-  { href: "/tasks", icon: "check", tint: "from-[#dcd6ea] to-[#f0ecf4]", title: "Mis tareas", description: "Lo que sale de las reuniones y lo que añades tú." },
-  { href: "/mail", icon: "mail", tint: "from-[#f0d5c8] to-[#f8ece4]", title: "Mis correos", description: "Los buzones que lee el morning brief." },
-];
+interface PendingMail { id: string; account: string; from: string; subject: string; at: string; link: string }
+interface Mail { threads: PendingMail[]; failed: string[] }
 
-export default function Home() {
+const SHOWN = 5;            // rows per list before linking to the full page
+const OLD_WITHOUT_DATE = 14; // days
+const CONNECT_CALENDAR = "/api/mail/oauth/start?account=laura.celaya%40teamlabs.es&from=hoy";
+
+const CATEGORY: Record<string, string> = { "4o": "4º", COPSUP: "COP / SUP" };
+const NUMBERS = ["cero", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"];
+const count = (n: number) => NUMBERS[n] ?? String(n);
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const days = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
+
+function post(url: string, body: unknown) {
+  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+// One sentence with what the day holds.
+function headline(due: number, late: number, calendar: TodayCalendar | null, now: number): string {
+  const ahead = calendar?.status === "ok" ? calendar.events.filter((e) => !e.all_day && Date.parse(e.end) > now) : [];
+  const meetings = ahead.length === 0 ? ""
+    : ahead.length === 1 ? `una reunión a las ${ahead[0].start_label}`
+    : `${count(ahead.length)} reuniones antes de las ${ahead.reduce((a, b) => (Date.parse(a.end) > Date.parse(b.end) ? a : b)).end_label}`;
+  const tasks = due === 0 ? "" : due === 1 ? "una cosa que vence hoy" : `${count(due)} cosas que vencen hoy`;
+  if (meetings && tasks) return capital(`${meetings} y ${tasks}.`);
+  if (meetings) return capital(`${meetings} y nada que venza hoy.`);
+  if (tasks) return capital(`${tasks}.`);
+  if (late) return `Hoy no vence nada. Buen día para ponerte con lo que se queda atrás.`;
+  return "Hoy no vence nada y lo llevas todo al día.";
+}
+
+export default function TodayPage() {
+  const [tasks, setTasks] = useState<TaskView[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [checked, setChecked] = useState<Set<string>>(new Set()); // ticked on this page, still shown crossed out
+  const [calendar, setCalendar] = useState<TodayCalendar | null>(null);
+  const [mail, setMail] = useState<Mail | "error" | null>(null);
+  const [now, setNow] = useState<number | null>(null);
+
+  const loadTasks = useCallback(async () => {
+    const res = await fetch("/api/tasks/list", { cache: "no-store" }).catch(() => null);
+    if (res?.status === 401) { window.location.reload(); return; } // session expired: sign in again
+    if (!res?.ok) { setFailed(true); return; }
+    const data = await res.json();
+    setFailed(false);
+    setChecked(new Set());
+    setTasks(data.open ?? []);
+  }, []);
+
+  useEffect(() => {
+    const loadCalendar = () => fetch("/api/today/calendar", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(setCalendar).catch(() => setCalendar({ status: "error", events: [] }));
+    const loadMail = () => fetch("/api/today/mail", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(setMail).catch(() => setMail("error"));
+    let mailAt = 0;
+    const load = () => {
+      setNow(Date.now());
+      loadTasks();
+      loadCalendar();
+      // Reading six inboxes is slow: at most every ten minutes.
+      if (Date.now() - mailAt > 600_000) { mailAt = Date.now(); loadMail(); }
+    };
+    load();
+    const onVisible = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [loadTasks]);
+
+  async function toggle(t: TaskView) {
+    const done = !checked.has(t.task_id);
+    const mark = (on: boolean) => setChecked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(t.task_id); else next.delete(t.task_id);
+      return next;
+    });
+    mark(done);
+    const res = await post("/api/tasks/toggle", { taskId: t.task_id, done }).catch(() => null);
+    if (!res?.ok) { mark(!done); alert("No se ha podido guardar. Vuelve a intentarlo."); }
+  }
+
+  const due = (tasks ?? []).filter((t) => t.days_until_due === 0);
+  const late = (tasks ?? []).filter((t) => t.is_overdue || (!t.due_date && t.age_days >= OLD_WITHOUT_DATE))
+    .sort((a, b) => Number(b.is_overdue) - Number(a.is_overdue) || (a.days_until_due ?? 0) - (b.days_until_due ?? 0) || b.age_days - a.age_days);
+  const dueLeft = due.filter((t) => !checked.has(t.task_id)).length;
+  const ready = tasks !== null && calendar !== null && now !== null;
+
   return (
-    <div className="page">
-      <h1 className="page-title mb-8 md:text-[40px]">Hola, Laura</h1>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {tools.map((t) => (
-          <Link key={t.href} href={t.href} className="card group overflow-hidden transition-shadow hover:shadow-[0_6px_24px_rgb(0_0_0/0.07)]">
-            <div className={`flex h-20 items-end bg-linear-to-br px-5 pb-4 text-gray-800 md:h-28 ${t.tint}`}>
-              <Icon name={t.icon} className="h-7 w-7" />
-            </div>
-            <div className="px-5 py-4">
-              <p className="section-title">{t.title}</p>
-              <p className="mt-1 text-sm leading-relaxed text-gray-500">{t.description}</p>
-            </div>
-          </Link>
-        ))}
+    <div className="mx-auto max-w-6xl px-5 py-8 md:px-10 md:py-11">
+      <header className="mb-9 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+        <div className="min-w-0 flex-[1_1_26rem]">
+          <p className="mb-1.5 min-h-6 text-[15px] text-gray-600">
+            {now !== null && capital(new Date(now).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }))}
+          </p>
+          <h1 className="min-h-[2.24em] max-w-[17em] text-balance font-serif text-[30px] leading-[1.12] tracking-tight text-gray-900 md:text-[40px]">
+            {ready ? headline(dueLeft, late.filter((t) => !checked.has(t.task_id)).length, calendar, now) : failed ? "No he podido cargar tus tareas." : ""}
+          </h1>
+        </div>
+        <QuickTask onSaved={loadTasks} />
+      </header>
+
+      <div className="grid gap-x-13 gap-y-9 lg:grid-cols-[1.15fr_1fr]">
+        <section className="min-w-0">
+          <Heading title="Tu día" note={calendar?.status === "ok" ? "Google Calendar" : undefined} />
+          <Day calendar={calendar} now={now} />
+        </section>
+
+        <div className="flex min-w-0 flex-col gap-8">
+          <section>
+            <Heading title="Vence hoy" note={due.length ? (dueLeft ? `${dueLeft === 1 ? "Queda" : "Quedan"} ${dueLeft}` : "Todo hecho") : undefined} />
+            {tasks === null ? <Empty>{failed ? "No se ha podido cargar." : "Cargando…"}</Empty>
+              : due.length === 0 ? <Empty>Nada para hoy.</Empty>
+              : due.map((t) => (
+                <Row key={t.task_id} t={t} done={checked.has(t.task_id)} onToggle={toggle} meta={CATEGORY[t.category ?? ""] ?? t.category ?? "OPS"} />
+              ))}
+          </section>
+
+          {late.length > 0 && (
+            <section>
+              <Heading title="Se está quedando atrás" />
+              {late.slice(0, SHOWN).map((t) => (
+                <Row key={t.task_id} t={t} done={checked.has(t.task_id)} onToggle={toggle} late
+                  meta={t.is_overdue ? `${days(-t.days_until_due!)} tarde` : `${days(t.age_days)} sin fecha`} />
+              ))}
+              {late.length > SHOWN && <More href="/tasks">Ver las {late.length} en Tareas</More>}
+            </section>
+          )}
+
+          <section>
+            <Heading title="Esperan tu respuesta" note={mail && mail !== "error" && mail.threads.length ? "Última semana" : undefined} />
+            <MailList mail={mail} now={now} />
+          </section>
+        </div>
       </div>
     </div>
+  );
+}
+
+function Heading({ title, note }: { title: string; note?: string }) {
+  return (
+    <div className="mb-2 flex items-baseline justify-between gap-3">
+      <h2 className="font-serif text-[22px] leading-tight text-gray-900">{title}</h2>
+      {note && <span className="text-[13px] text-gray-500">{note}</span>}
+    </div>
+  );
+}
+
+const Empty = ({ children }: { children: React.ReactNode }) => (
+  <p className="border-t border-gray-200 py-3 text-[15px] text-gray-500">{children}</p>
+);
+
+const More = ({ href, children }: { href: string; children: React.ReactNode }) => (
+  <Link href={href} className="block border-t border-gray-200 py-3 text-sm font-medium text-indigo-600 hover:text-indigo-800">{children}</Link>
+);
+
+function Row({ t, done, late, meta, onToggle }: { t: TaskView; done: boolean; late?: boolean; meta: string; onToggle: (t: TaskView) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 border-t border-gray-200 py-2.5 text-[15px]">
+      <input type="checkbox" checked={done} onChange={() => onToggle(t)} className="check mt-[3px]" />
+      <span className={`min-w-0 flex-1 break-words ${done ? "text-gray-500 line-through" : "text-gray-900"}`}>{t.text}</span>
+      <span className={`shrink-0 pt-0.5 text-[13px] ${late && !done ? "text-[#9a4a22]" : "text-gray-600"}`}>{done ? "Hecha" : meta}</span>
+    </label>
+  );
+}
+
+// ── Tu día ──────────────────────────────────────────────────────────────────
+
+function Day({ calendar, now }: { calendar: TodayCalendar | null; now: number | null }) {
+  if (!calendar || now === null) return <Empty>Cargando…</Empty>;
+  if (calendar.status === "not_connected") {
+    return (
+      <div className="border-t border-gray-200 pt-4">
+        <div className="rounded-2xl bg-indigo-50 px-5 py-5">
+          <p className="text-[15px] text-gray-700">Aquí verás tus reuniones de hoy y lo que hablasteis la última vez.</p>
+          <a href={CONNECT_CALENDAR} className="btn-primary mt-4">Conectar mi calendario</a>
+        </div>
+      </div>
+    );
+  }
+  if (calendar.status !== "ok") {
+    return <Empty>{calendar.status === "api_off" ? "Falta activar Google Calendar en el proyecto de Google Cloud." : "No se ha podido leer tu calendario."}</Empty>;
+  }
+  if (calendar.events.length === 0) return <Empty>No tienes nada en la agenda.</Empty>;
+  const timed = calendar.events.filter((e) => !e.all_day);
+  const lastEnd = timed.reduce<TodayEvent | null>((a, b) => (a && Date.parse(a.end) >= Date.parse(b.end) ? a : b), null);
+  return (
+    <>
+      {calendar.events.filter((e) => e.all_day).map((e) => (
+        <p key={e.id} className="border-t border-gray-200 py-3 text-[15px] text-gray-700">
+          {e.title}<span className="text-gray-500"> · todo el día</span>
+        </p>
+      ))}
+      {timed.map((e) => <Event key={e.id} e={e} past={Date.parse(e.end) <= now} />)}
+      {lastEnd && (
+        <div className="flex gap-5 border-t border-gray-200 py-4 text-gray-600">
+          <span className="w-16 shrink-0 font-serif text-[25px] leading-none">{lastEnd.end_label}</span>
+          <span className="pt-0.5 text-[15px]">Nada más en la agenda.</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Event({ e, past }: { e: TodayEvent; past: boolean }) {
+  return (
+    <div className="flex gap-5 border-t border-gray-200 py-4">
+      <div className={`w-16 shrink-0 ${past ? "text-gray-400" : "text-gray-900"}`}>
+        <p className="font-serif text-[25px] leading-none">{e.start_label}</p>
+        <p className="mt-1.5 text-[13px] text-gray-500">{e.end_label}</p>
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className={`break-words text-[17px] font-medium leading-snug ${past ? "text-gray-500" : "text-gray-900"}`}>{e.title}</p>
+        {e.meet_link
+          ? <a href={e.meet_link} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:underline">Google Meet</a>
+          : e.place && <p className="truncate text-sm text-gray-500">{e.place}</p>}
+        {e.last_time && !past && (
+          <div className="mt-3 rounded-2xl bg-indigo-50 px-4 py-3.5 text-sm">
+            <Link href="/meetings" onClick={() => localStorage.setItem("meetings_selected_id", e.last_time!.meeting_id)}
+              className="font-medium text-indigo-700 hover:underline">
+              La última vez, el {new Date(e.last_time.date).toLocaleDateString("es-ES", { day: "numeric", month: "long" })}
+            </Link>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-gray-700">
+              {e.last_time.points.map((p, i) => <li key={i}>{p}</li>)}
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Correos ─────────────────────────────────────────────────────────────────
+
+function MailList({ mail, now }: { mail: Mail | "error" | null; now: number | null }) {
+  const [all, setAll] = useState(false);
+  if (mail === null || now === null) return <Empty>Mirando tus buzones…</Empty>;
+  if (mail === "error") return <Empty>No se han podido leer tus buzones.</Empty>;
+  const ago = (iso: string) => { const n = Math.floor((now - Date.parse(iso)) / 86_400_000); return n < 1 ? "Hoy" : days(n); };
+  return (
+    <>
+      {mail.threads.length === 0 && <Empty>Nadie espera tu respuesta.</Empty>}
+      {(all ? mail.threads : mail.threads.slice(0, SHOWN)).map((m) => (
+        <a key={m.id} href={m.link} target="_blank" rel="noopener noreferrer" title={m.account}
+          className="group flex gap-3 border-t border-gray-200 py-2.5">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] font-medium text-gray-900 group-hover:text-indigo-600">{m.from}</span>
+            <span className="block truncate text-sm text-gray-600">{m.subject}</span>
+          </span>
+          <span className="shrink-0 pt-0.5 text-[13px] text-gray-500">{ago(m.at)}</span>
+        </a>
+      ))}
+      {!all && mail.threads.length > SHOWN && (
+        <button onClick={() => setAll(true)} className="block w-full border-t border-gray-200 py-3 text-left text-sm font-medium text-indigo-600 hover:text-indigo-800">
+          Ver los {mail.threads.length}
+        </button>
+      )}
+      {mail.failed.length > 0 && <More href="/mail">No he podido leer {mail.failed.join(", ")}</More>}
+    </>
+  );
+}
+
+// ── Apunta algo ─────────────────────────────────────────────────────────────
+
+function QuickTask({ onSaved }: { onSaved: () => Promise<void> }) {
+  const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState<{ text: string; taskId?: string } | null>(null);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const value = text.trim();
+    if (value.length < 3 || saving) return;
+    setSaving(true);
+    const res = await post("/api/tasks/add", { text: value }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    setSaving(false);
+    if (!res?.ok) { setNote({ text: "No se ha podido guardar." }); return; }
+    setText("");
+    setNote(data.duplicate ? { text: "Ya la tenías en Tareas." } : { text: "Guardada en Tareas.", taskId: data.task_id });
+    await onSaved();
+  }
+
+  async function setForToday(taskId: string) {
+    const dueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(new Date());
+    const res = await post("/api/tasks/due-date", { taskId, dueDate }).catch(() => null);
+    setNote({ text: res?.ok ? "Vence hoy." : "No se ha podido poner la fecha." });
+    if (res?.ok) await onSaved();
+  }
+
+  return (
+    <form onSubmit={save} className="w-full sm:w-72">
+      <label className="flex min-h-12 items-center gap-2.5 rounded-full border border-gray-300 px-4 text-gray-600 focus-within:border-indigo-400">
+        <Icon name="plus" className="h-5 w-5 shrink-0" />
+        <input value={text} onChange={(e) => { setText(e.target.value); setNote(null); }} aria-label="Apunta algo" placeholder="Apunta algo"
+          maxLength={500} enterKeyHint="done" className="min-w-0 flex-1 bg-transparent text-base text-gray-900 outline-none placeholder:text-gray-500" />
+      </label>
+      <p role="status" className="mt-1.5 h-5 px-4 text-[13px] text-gray-600">
+        {saving ? "Guardando…" : note?.text}
+        {note?.taskId && (
+          <button type="button" onClick={() => setForToday(note.taskId!)} className="ml-2 font-medium text-indigo-600 hover:underline">Es para hoy</button>
+        )}
+      </p>
+    </form>
   );
 }
