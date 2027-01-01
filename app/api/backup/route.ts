@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAllowedEmail } from "@/lib/auth/config";
 import { listRecordings } from "@/lib/blob-store";
 import { allHabits } from "@/lib/habits";
+import { allMenus } from "@/lib/menu-store";
 import { listMeetings, listStandaloneTaskRows } from "@/lib/meetings-store";
 import { allSteps } from "@/lib/steps";
 
@@ -26,12 +27,12 @@ async function isBackupScript(req: NextRequest): Promise<boolean> {
   return c.aud === BACKUP_CLIENT_ID && String(c.email_verified) === "true" && isAllowedEmail(c.email ?? "");
 }
 
-// Weekly backup: every meeting, task, recording transcript, habit and step count, compressed. No audios, and
+// Weekly backup: every meeting, task, recording transcript, habit, step count and menu, compressed. No audios, and
 // no mail accounts or access tokens.
 export async function GET(req: NextRequest) {
   if (!(await isBackupScript(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const [{ meetings }, tasks, recordings, habits, steps] = await Promise.all([listMeetings(), listStandaloneTaskRows(), listRecordings(), allHabits(), allSteps()]);
-  const body = gzipSync(JSON.stringify({ savedAt: new Date().toISOString(), meetings, tasks, recordings, habits, steps }, null, 1));
+  const [{ meetings }, tasks, recordings, habits, steps, menu] = await Promise.all([listMeetings(), listStandaloneTaskRows(), listRecordings(), allHabits(), allSteps(), allMenus()]);
+  const body = gzipSync(JSON.stringify({ savedAt: new Date().toISOString(), meetings, tasks, recordings, habits, steps, menu }, null, 1));
   return new NextResponse(new Uint8Array(body), {
     headers: {
       "Content-Type": "application/gzip",

@@ -20,6 +20,7 @@ const WORK: Tool[] = [
 const PERSONAL: Tool[] = [
   { href: "/habitos", label: "Hábitos", icon: "squares" },
   { href: "/pasos", label: "Pasos", icon: "steps" },
+  { href: "/menu", label: "Menú", icon: "bowl" },
 ];
 
 function WorkOrPersonal({ personal, className }: { personal: boolean; className: string }) {
