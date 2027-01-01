@@ -12,21 +12,31 @@ export const FIRST_FROM = 6; // score from which a mail goes to "Contesta primer
 
 // Words that ask for something, in Spanish, Catalan and English. Links are left out: they carry "?" too.
 const ASKS = /\?|\b(puedes|podr[ií]as|pod[eé]is|podr[ií]ais|necesit\w+|confirm(a|as|ar|arme|arnos|es|emos)|me dices|nos dices|dime|decidme|av[ií]same|env[ií]a(me|nos)|p[aá]sa(me|nos)|urgente|pots|podries|necessit\w+|can you|could you|please|let me know)\b/i;
-export const asks = (text: string) => ASKS.test(text.replace(/https?:\S+/g, " "));
+export const asks = (text: string) => ASKS.test(text);
+
+/** The preview without links, tracking marks or the message it answers. */
+export const preview = (snippet: string) => snippet
+  .replace(/(^|\s)(El|On|Le|Em)\s[^:]{3,40}:\d\d[^:]{0,120}(escribi[oó]|wrote|a écrit|va escriure|escreveu):.*$/i, "")
+  .replace(/https?:\S+|%\w+%/g, " ").replace(/\s+/g, " ").trim();
+
+// Addresses of a service rather than a person: they wait below the rest.
+const SERVICE = /^(automated|services?|support|soporte|info|hola|hello|hi|contact\w*|reserva\w*|bookings?|recep\w+|marketing|news|team|comunicaci\w+|security|seguridad|accounts?|updates?|customers?|clientes?|atenci\w+|welcome|express|mail\w*|email|sales|ventas|admin|facturaci\w+)([._+-].*)?@/i;
 
 /**
  * How much a mail needs Laura's answer. All of them are from a person who wrote last.
  * 3 for asking something, 2 when addressed to the account, and 1 each when the account had already
  * written in the thread and for a programme's mailbox. A few days waiting adds a bit; over two weeks, it's old.
+ * A company that the account never wrote to goes last.
  */
 export function importance(a: MailAccount, t: ThreadMeta, s: ThreadSummary, now = Date.now()): number {
   const last = t.messages.filter((m) => !m.isDraft).at(-1)!;
   const days = (now - Date.parse(s.last_message_at)) / 86_400_000;
-  return (asks(`${last.subject} ${s.snippet}`) ? 3 : 0)
+  return (asks(`${last.subject} ${preview(s.snippet)}`) ? 3 : 0)
     + (last.to.some((x) => x.email === a.email) ? 2 : 0)
     + (t.messages.some((m) => m.fromAccount && !m.isDraft) ? 1 : 0)
     + (a.program ? 1 : 0)
-    + (days > 14 ? -1 : days >= 2 ? 0.5 : 0);
+    + (days > 14 ? -1 : days >= 2 ? 0.5 : 0)
+    - (SERVICE.test(last.from.email) && !t.messages.some((m) => m.fromAccount) ? 4 : 0);
 }
 
 const INVITE = /^(re: )?(invitaci[oó]n|invitation|evento|updated invitation|cancel|acept|accepted|rechaz|declin|provisional|tentative)/i;

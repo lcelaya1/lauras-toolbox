@@ -7,7 +7,7 @@ import {
 import { allAccounts, findAccount } from "./accounts";
 import { accessTokenFor, gmailInboxTotal, gmailThreadMessages, gmailThreads, ReconnectNeeded } from "./google";
 import { ImapAuthError, imapCheck, imapInboxTotal, imapThreadMessages, imapThreads } from "./imap";
-import { bySender, importance, isInvite, type Inbox } from "./inbox";
+import { bySender, importance, isInvite, preview, type Inbox } from "./inbox";
 import { listStoredAccounts } from "./store";
 
 // Read-only mail access across all accounts. Accounts run in parallel with a per-account
@@ -210,7 +210,7 @@ export async function readInbox(a: MailAccount): Promise<Inbox> {
     const s = summarizePending(a.email, t);
     return s ? [{
       id: `${a.email}:${s.thread_id}`, account: a.email, from: s.from.name || s.from.email, subject: s.subject,
-      snippet: s.snippet, at: s.last_message_at, link: s.gmail_link, score: importance(a, t, s),
+      snippet: preview(s.snippet), at: s.last_message_at, link: s.gmail_link, score: importance(a, t, s),
     }] : [];
   }).sort((x, y) => y.score - x.score || x.at.localeCompare(y.at));
   const automatic = main.threads.filter((t) => t.messages.filter((m) => !m.isDraft).at(-1)?.automated);

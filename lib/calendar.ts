@@ -1,17 +1,19 @@
 import { blockOfMeeting, type BlockId } from "./blocks";
 import { accessTokenFor, CALENDAR_ACCOUNT, forgetAccessToken, ReconnectNeeded } from "./mail/google";
+import { personalAccount } from "./mail/accounts";
 import { getRefreshToken } from "./mail/store";
 import { findPreviousMeetings } from "./meetings-store";
 
 // Laura's own Google Calendar (read-only): the week, and today's events, each with what was said
-// the last time a meeting with the same title was saved.
+// the last time a meeting with the same title was saved. Her personal calendar is shared with the
+// work account, so the same permission reads both.
 
 const TZ = "Europe/Madrid";
 const dayKey = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d);
 const clock = (iso: string) => new Intl.DateTimeFormat("es-ES", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
 interface GoogleEvent {
-  id: string; status?: string; summary?: string; eventType?: string; location?: string; hangoutLink?: string;
+  id: string; iCalUID?: string; status?: string; summary?: string; eventType?: string; location?: string; hangoutLink?: string;
   start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string };
   attendees?: { self?: boolean; responseStatus?: string }[];
 }
@@ -25,10 +27,11 @@ export interface TodayEvent {
   place: string | null;
   meet_link: string | null;
   last_time: { meeting_id: string; date: string; points: string[] } | null;
+  personal: boolean;
 }
 
 export type TodayCalendar =
-  | { status: "ok"; events: TodayEvent[] }
+  | { status: "ok"; events: TodayEvent[]; personal_failed: boolean }
   | { status: "not_connected" | "api_off" | "error"; events: [] };
 
 const plain = (s: string) => s.replace(/\*\*|__|`/g, "").replace(/\\([\\`*_{}\[\]()#+\-.!~>|])/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim();
@@ -47,9 +50,9 @@ export function keyPoints(markdown: string, max = 3): string[] {
 }
 
 // Laura's events between two moments, without the ones cancelled or declined.
-async function readEvents(from: number, to: number): Promise<GoogleEvent[] | Exclude<TodayCalendar["status"], "ok">> {
+async function readEvents(from: number, to: number, calendar = "primary"): Promise<GoogleEvent[] | Exclude<TodayCalendar["status"], "ok">> {
   if (!(await getRefreshToken(CALENDAR_ACCOUNT))) return "not_connected";
-  const url = new URL("https://www.googleapis.com/calendar/v3/calendars/primary/events");
+  const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar)}/events`);
   url.search = new URLSearchParams({
     timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(),
     singleEvents: "true", orderBy: "startTime", maxResults: "250", timeZone: TZ,
@@ -75,7 +78,24 @@ async function readEvents(from: number, to: number): Promise<GoogleEvent[] | Exc
   }
 }
 
-/** Timed events from now on, soonest first; empty when the calendar can't be read. */
+type Mine = GoogleEvent & { personal: boolean };
+
+// Work and personal events together, by start. An event in both calendars counts as work.
+// When only the personal calendar fails, the work one still comes.
+async function readBoth(from: number, to: number): Promise<{ items: Mine[]; personal_failed: boolean } | Exclude<TodayCalendar["status"], "ok">> {
+  const address = personalAccount()?.email;
+  const [work, personal] = await Promise.all([readEvents(from, to), address ? readEvents(from, to, address) : []]);
+  if (typeof work === "string") return work;
+  const known = new Set(work.map((e) => e.iCalUID).filter(Boolean));
+  const own = typeof personal === "string" ? [] : personal.filter((e) => !known.has(e.iCalUID));
+  const at = (e: GoogleEvent) => Date.parse(e.start?.dateTime ?? `${e.start?.date}T00:00:00Z`);
+  return {
+    items: [...work.map((e) => ({ ...e, personal: false })), ...own.map((e) => ({ ...e, personal: true }))].sort((a, b) => at(a) - at(b)),
+    personal_failed: typeof personal === "string",
+  };
+}
+
+/** Timed work events from now on, soonest first; empty when the calendar can't be read. */
 export async function upcomingEvents(days: number): Promise<{ title: string; start: string }[]> {
   const now = Date.now();
   const events = await readEvents(now, now + days * 86_400_000);
@@ -87,8 +107,9 @@ export async function todayCalendar(): Promise<TodayCalendar> {
   const now = Date.now();
   const today = dayKey(new Date(now));
   // A day and a bit on each side; the exact Madrid day is picked below.
-  const items = await readEvents(now - 30 * 3_600_000, now + 30 * 3_600_000);
-  if (typeof items === "string") return { status: items, events: [] };
+  const read = await readBoth(now - 30 * 3_600_000, now + 30 * 3_600_000);
+  if (typeof read === "string") return { status: read, events: [] };
+  const { items, personal_failed } = read;
 
   const mine = items.filter((e) => {
     if (e.start?.date && e.end?.date) return e.start.date <= today && today < e.end.date;
@@ -96,14 +117,14 @@ export async function todayCalendar(): Promise<TodayCalendar> {
   });
   const title = (e: GoogleEvent) => e.summary?.trim() || "Sin título";
   const previous = await findPreviousMeetings(
-    mine.filter((e) => e.start?.dateTime).map(title), new Date(`${today}T00:00:00Z`).toISOString(),
+    mine.filter((e) => e.start?.dateTime && !e.personal).map(title), new Date(`${today}T00:00:00Z`).toISOString(),
   ).catch(() => new Map<string, never>());
 
   return {
     status: "ok",
     events: mine.map((e) => {
       const allDay = !e.start?.dateTime;
-      const last = allDay ? undefined : previous.get(title(e));
+      const last = allDay || e.personal ? undefined : previous.get(title(e));
       const points = last ? keyPoints(last.summaryMarkdown) : [];
       const meet = e.hangoutLink?.startsWith("https://meet.google.com/") ? e.hangoutLink : null;
       return {
@@ -112,8 +133,10 @@ export async function todayCalendar(): Promise<TodayCalendar> {
         start_label: allDay ? "" : clock(e.start!.dateTime!), end_label: allDay ? "" : clock(e.end!.dateTime!),
         place: e.location?.split("\n")[0].slice(0, 120) || null, meet_link: meet,
         last_time: last && points.length ? { meeting_id: last.id, date: last.createdAt, points } : null,
+        personal: e.personal,
       };
     }),
+    personal_failed,
   };
 }
 
@@ -124,11 +147,12 @@ export interface WeekEvent {
   all_day: boolean;
   from: number; to: number;    // minutes since midnight in Madrid; 0 and 0 when all_day
   block: BlockId | null;
+  personal: boolean;
   meet_link: string | null;
 }
 
 export type WeekCalendar =
-  | { status: "ok"; events: WeekEvent[] }
+  | { status: "ok"; events: WeekEvent[]; personal_failed: boolean }
   | { status: "not_connected" | "api_off" | "error"; events: [] };
 
 const minutes = (iso: string) => {
@@ -141,14 +165,14 @@ export async function weekCalendar(monday: string): Promise<WeekCalendar> {
   const start = Date.parse(`${monday}T00:00:00Z`);
   const days = Array.from({ length: 7 }, (_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10));
   // Some hours on each side, whatever the time difference; the exact Madrid days are picked below.
-  const items = await readEvents(start - 3 * 3_600_000, start + 7 * 86_400_000);
-  if (typeof items === "string") return { status: items, events: [] };
+  const read = await readBoth(start - 3 * 3_600_000, start + 7 * 86_400_000);
+  if (typeof read === "string") return { status: read, events: [] };
   return {
     status: "ok",
-    events: items.flatMap((e): WeekEvent[] => {
+    events: read.items.flatMap((e): WeekEvent[] => {
       const title = e.summary?.trim() || "Sin título";
       const base = {
-        id: e.id, title, block: blockOfMeeting(title),
+        id: e.id, title, personal: e.personal, block: e.personal ? null : blockOfMeeting(title),
         meet_link: e.hangoutLink?.startsWith("https://meet.google.com/") ? e.hangoutLink : null,
       };
       if (e.start?.date && e.end?.date) {
@@ -161,5 +185,6 @@ export async function weekCalendar(monday: string): Promise<WeekCalendar> {
       const day = days.indexOf(date);
       return day < 0 ? [] : [{ ...base, day, all_day: false, from: minutes(e.start.dateTime), to: sameDay ? minutes(e.end.dateTime) : 24 * 60 }];
     }),
+    personal_failed: read.personal_failed,
   };
 }

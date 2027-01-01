@@ -5,10 +5,10 @@ import type { WeekEvent } from "./calendar";
 const DAY = 86_400_000;
 export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 
-/** Monday of the working week to show on a date: at the weekend, the one that is about to start. */
+/** Monday of the week of a date. */
 export function mondayOf(date: string): string {
   const d = new Date(`${date}T00:00:00Z`).getUTCDay(); // 0 = Sunday
-  return addDays(date, d === 0 ? 1 : d === 6 ? 2 : 1 - d);
+  return addDays(date, d === 0 ? -6 : 1 - d);
 }
 
 /** Events of one day with the column each one takes, so that the ones that overlap sit side by side. */

@@ -20,7 +20,7 @@ const days = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
 
 // One sentence with what the day holds.
 function headline(due: number, late: number, calendar: TodayCalendar | null, now: number): string {
-  const ahead = calendar?.status === "ok" ? calendar.events.filter((e) => !e.all_day && Date.parse(e.end) > now) : [];
+  const ahead = calendar?.status === "ok" ? calendar.events.filter((e) => !e.all_day && !e.personal && Date.parse(e.end) > now) : [];
   const meetings = ahead.length === 0 ? ""
     : ahead.length === 1 ? `una reunión a las ${ahead[0].start_label}`
     : `${count(ahead.length)} reuniones antes de las ${ahead.reduce((a, b) => (Date.parse(a.end) > Date.parse(b.end) ? a : b)).end_label}`;
@@ -155,10 +155,11 @@ function Day({ calendar, now }: { calendar: TodayCalendar | null; now: number | 
     <>
       {calendar.events.filter((e) => e.all_day).map((e) => (
         <p key={e.id} className="border-t border-gray-200 py-3 text-[15px] text-gray-700">
-          {e.title}<span className="text-gray-500"> · todo el día</span>
+          {e.personal && <Personal />}{e.title}<span className="text-gray-500"> · todo el día</span>
         </p>
       ))}
       {timed.map((e) => <Event key={e.id} e={e} past={Date.parse(e.end) <= now} />)}
+      {calendar.personal_failed && <Empty>No he podido leer tu calendario personal.</Empty>}
       {lastEnd && (
         <div className="flex gap-5 border-t border-gray-200 py-4 text-gray-600">
           <span className="w-16 shrink-0 font-serif text-[25px] leading-none">{lastEnd.end_label}</span>
@@ -169,6 +170,8 @@ function Day({ calendar, now }: { calendar: TodayCalendar | null; now: number | 
   );
 }
 
+const Personal = () => <span className="mr-2 inline-block rounded-md bg-[#f0c9c4] px-2 py-0.5 align-middle text-[13px] font-normal text-gray-900">Personal</span>;
+
 function Event({ e, past }: { e: TodayEvent; past: boolean }) {
   return (
     <div className="flex gap-5 border-t border-gray-200 py-4">
@@ -177,7 +180,7 @@ function Event({ e, past }: { e: TodayEvent; past: boolean }) {
         <p className="mt-1.5 text-[13px] text-gray-500">{e.end_label}</p>
       </div>
       <div className="min-w-0 flex-1">
-        <p className={`break-words text-[17px] font-medium leading-snug ${past ? "text-gray-500" : "text-gray-900"}`}>{e.title}</p>
+        <p className={`break-words text-[17px] font-medium leading-snug ${past ? "text-gray-500" : "text-gray-900"}`}>{e.personal && <Personal />}{e.title}</p>
         {e.meet_link
           ? <a href={e.meet_link} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:underline">Google Meet</a>
           : e.place && <p className="truncate text-sm text-gray-500">{e.place}</p>}
