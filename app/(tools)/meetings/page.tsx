@@ -613,9 +613,7 @@ export default function MeetingsPage() {
                                         : "border-gray-400 hover:border-indigo-600 bg-white"}`}
                                   >
                                     {task.done && (
-                                      <svg viewBox="0 0 12 12" fill="none" className="w-2.5 h-2.5">
-                                        <path d="M2 6l3 3 5-5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                                      </svg>
+                                      <Icon name="tick" className="w-2.5 h-2.5 text-white" />
                                     )}
                                   </button>
                                   {editingTask?.meetingId === selected.id && editingTask?.index === i ? (

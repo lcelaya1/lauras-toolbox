@@ -326,8 +326,8 @@ function AudioPlayer({ id, durationMs }: { id: string; durationMs?: number }) {
       <button onClick={togglePlay}
         className="flex items-center justify-center w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 transition-colors">
         {playing
-          ? <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M6 4a1 1 0 00-1 1v10a1 1 0 002 0V5a1 1 0 00-1-1zm8 0a1 1 0 00-1 1v10a1 1 0 002 0V5a1 1 0 00-1-1z" /></svg>
-          : <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 ml-0.5"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" /></svg>}
+          ? <Icon name="pause" className="w-4 h-4" />
+          : <Icon name="play" className="w-4 h-4" />}
       </button>
       <div className="flex-1 flex flex-col gap-1.5">
         <div className="relative h-1.5 bg-gray-200 rounded-full cursor-pointer" onClick={handleSeek}>
