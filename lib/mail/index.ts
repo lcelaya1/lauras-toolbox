@@ -5,8 +5,8 @@ import {
   type ThreadMessage, type ThreadMeta, type ThreadSummary, type TruncationReason,
 } from "./common";
 import { allAccounts, findAccount } from "./accounts";
-import { accessTokenFor, gmailInboxTotal, gmailThreadMessages, gmailThreads, ReconnectNeeded } from "./google";
-import { ImapAuthError, imapCheck, imapInboxTotal, imapThreadMessages, imapThreads } from "./imap";
+import { accessTokenFor, gmailInboxUnread, gmailThreadMessages, gmailThreads, ReconnectNeeded } from "./google";
+import { ImapAuthError, imapCheck, imapInboxUnread, imapThreadMessages, imapThreads } from "./imap";
 import { bySender, importance, isInvite, preview, type Inbox } from "./inbox";
 import { listStoredAccounts } from "./store";
 
@@ -199,11 +199,11 @@ export async function readInbox(a: MailAccount): Promise<Inbox> {
   const since = `after:${Math.floor(Date.now() / 1000) - INBOX_HOURS * 3600} -in:chats in:inbox`;
   const none = () => false;
   // Gmail's API returns whole threads; over IMAP the search must include the replies outside the inbox.
-  const [main, promos, invites, total] = await withTimeout(Promise.all([
+  const [main, promos, invites, unread] = await withTimeout(Promise.all([
     read(windowQuery(INBOX_HOURS, imap ? PENDING_EXTRA : `in:inbox ${PENDING_EXTRA}`), inInbox, isWaiting),
     read(`${since} {category:promotions category:social from:calendar-notification@google.com}`, inInbox, none),
     read(`${since} filename:ics`, isInvite, none),
-    imap ? imapInboxTotal() : gmailInboxTotal(a.email),
+    imap ? imapInboxUnread() : gmailInboxUnread(a.email),
   ]), LIMITS.accountTimeoutMs + 5_000, a.email);
 
   const waiting = main.threads.flatMap((t) => {
@@ -215,7 +215,7 @@ export async function readInbox(a: MailAccount): Promise<Inbox> {
   }).sort((x, y) => y.score - x.score || x.at.localeCompare(y.at));
   const automatic = main.threads.filter((t) => t.messages.filter((m) => !m.isDraft).at(-1)?.automated);
   return {
-    account: a.email, total, waiting,
+    account: a.email, unread, waiting,
     clean: bySender(a.email, [...promos.threads, ...automatic], invites.threads),
     partial: !!(main.truncated || promos.truncated || invites.truncated),
   };

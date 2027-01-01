@@ -6,7 +6,7 @@ export interface WaitingMail {
   id: string; account: string; from: string; subject: string; snippet: string; at: string; link: string; score: number;
 }
 export interface Sender { id: string; account: string; name: string; subject: string; count: number; link: string }
-export interface Inbox { account: string; total: number; waiting: WaitingMail[]; clean: Sender[]; partial: boolean }
+export interface Inbox { account: string; unread: number; waiting: WaitingMail[]; clean: Sender[]; partial: boolean }
 
 export const FIRST_FROM = 6; // score from which a mail goes to "Contesta primero"
 

@@ -8,7 +8,7 @@ import { FIRST_FROM, type Inbox, type Sender, type WaitingMail } from "@/lib/mai
 interface Tray { email: string; label: string; group: "work" | "mine"; connected: boolean }
 
 const FIRST = 5, LATER = 6, SENDERS = 6; // rows per list; the rest behind a button
-const REFRESH = 600_000;
+const REFRESH = 120_000; // on coming back from Gmail, so what was just opened is no longer counted
 const WORK = ["#7fa593", "#a08fc8", "#9db7cf", "#e39a5f", "#b9bdb0", "#b58f9e"];
 const MINE = ["#dea38a", "#c98a8a", "#b58f7a", "#c4a86a"];
 
@@ -64,6 +64,10 @@ export default function MailPage() {
   const later = waiting.filter((m) => !first.includes(m)).sort((a, b) => b.score - a.score || b.at.localeCompare(a.at));
   const senders = read.flatMap((x) => x.clean).sort((a, b) => b.count - a.count);
 
+  const linked = list.filter((t) => t.connected);
+  const allUnread = !linked.length || linked.some((t) => !inboxes[t.email]) ? "…"
+    : count(linked.reduce((n, t) => { const x = inboxes[t.email]; return n + (x === "error" ? 0 : x.unread); }, 0));
+
   const trayProps = (t: Tray) => ({ t, color: info.get(t.email)!.color, inbox: inboxes[t.email], on: chosen === t.email, pick: () => setChosen(t.email) });
 
   return (
@@ -84,6 +88,7 @@ export default function MailPage() {
           <div className="-mx-5 flex gap-1 overflow-x-auto px-5 pb-1 lg:-mx-3 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:px-0 lg:pb-0">
             <button onClick={() => setChosen("")} aria-pressed={!chosen} className={tray(!chosen)}>
               <Dot color="var(--a-600)" /><span className="flex-1">Todas</span>
+              <Count>{allUnread}</Count>
             </button>
             {work.length > 0 && <p className="hidden px-3 pb-1 pt-3.5 text-sm text-gray-600 lg:block">Trabajo</p>}
             {work.map((t) => <TrayButton key={t.email} {...trayProps(t)} />)}
@@ -121,6 +126,12 @@ const Dot = ({ color, className = "" }: { color: string; className?: string }) =
   <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${className}`} style={{ background: color }} />
 );
 
+const count = (n: number) => n.toLocaleString("es-ES", { useGrouping: "always" });
+
+const Count = ({ children }: { children: string }) => (
+  <span className="text-sm font-normal tabular-nums text-gray-600" title="Sin abrir">{children}</span>
+);
+
 const tray = (on: boolean) => `flex min-h-11 shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3 text-left text-[15px] text-gray-900 lg:whitespace-normal ${on ? "bg-indigo-100 font-medium" : "hover:bg-gray-50"}`;
 
 function TrayButton({ t, color, inbox, on, pick }: { t: Tray; color: string; inbox?: Inbox | "error"; on: boolean; pick: () => void }) {
@@ -130,7 +141,7 @@ function TrayButton({ t, color, inbox, on, pick }: { t: Tray; color: string; inb
   return (
     <button onClick={pick} aria-pressed={on} title={t.email} className={tray(on)}>
       <Dot color={color} /><span className="min-w-0 flex-1 lg:truncate">{t.label}</span>
-      <span className="text-sm font-normal tabular-nums text-gray-600">{!inbox ? "…" : inbox === "error" ? "Sin leer" : inbox.total.toLocaleString("es-ES", { useGrouping: "always" })}</span>
+      <Count>{!inbox ? "…" : inbox === "error" ? "Error" : count(inbox.unread)}</Count>
     </button>
   );
 }

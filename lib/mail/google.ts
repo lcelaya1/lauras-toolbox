@@ -251,9 +251,9 @@ export async function gmailThreads(account: string, query: string, opts: FetchOp
   return { threads: selected.slice(0, opts.want), truncated: stop };
 }
 
-/** Conversations in the inbox, all of them. */
-export async function gmailInboxTotal(account: string): Promise<number> {
-  return (await gmailGet<{ threadsTotal?: number }>(account, "/labels/INBOX")).threadsTotal ?? 0;
+/** Conversations in the inbox with something unread. */
+export async function gmailInboxUnread(account: string): Promise<number> {
+  return (await gmailGet<{ threadsUnread?: number }>(account, "/labels/INBOX")).threadsUnread ?? 0;
 }
 
 function decodeBody(data?: string): string {

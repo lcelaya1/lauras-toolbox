@@ -213,9 +213,9 @@ export async function imapThreads(
   return withImap((client, boxes) => searchThreads(client, boxes, account, gmraw, opts.viaSent, opts));
 }
 
-/** Messages in the inbox, all of them. */
-export async function imapInboxTotal(): Promise<number> {
-  return withImap(async (client) => ((await client.status("INBOX", { messages: true })) || {}).messages ?? 0);
+/** Unread messages in the inbox. */
+export async function imapInboxUnread(): Promise<number> {
+  return withImap(async (client) => ((await client.status("INBOX", { unseen: true })) || {}).unseen ?? 0);
 }
 
 export async function imapThreadMessages(threadId: string): Promise<{ subject: string; messages: ThreadMessage[] } | null> {
