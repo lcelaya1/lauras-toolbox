@@ -10,7 +10,7 @@ export const maxDuration = 60;
 export async function GET() {
   const { threads, errors } = await getPendingThreads(24 * 7);
   return NextResponse.json({
-    threads: threads.filter((t) => t.directly_addressed && !(t.message_count === 1 && isCompany(t.from))).map((t) => ({
+    threads: threads.filter((t) => t.directly_addressed && !(!t.account_wrote && isCompany(t.from))).map((t) => ({
       id: `${t.account}:${t.thread_id}`, account: t.account, from: t.from.name || t.from.email,
       subject: t.subject, at: t.last_message_at, link: t.gmail_link,
     })),

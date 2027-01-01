@@ -22,11 +22,13 @@ export const preview = (snippet: string) => snippet
 // Addresses of a service rather than a person: they wait below the rest.
 const SERVICE = /^(automated|auto|order|pedidos?|shipment|shipping|env[ií]os?|entregas?|tracking|confirma\w*|store|promo\w*|billing|services?|support|soporte|info|hola|hello|hi|contact\w*|reserva\w*|bookings?|recep\w+|marketing|news|team|comunicaci\w+|security|seguridad|accounts?|updates?|customers?|clientes?|atenci\w+|welcome|express|mail\w*|email|sales|ventas|admin|facturaci\w+)([._+-].*)?@/i;
 
-/** A service or a company that signs with its own domain ("Amazon.es", from amazon.es). */
+/** A service or a company that signs with its own domain ("Amazon.es" or "Ahrefs Site Explorer"). */
 export function isCompany({ name, email }: Address): boolean {
   const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   const domain = (email.split("@")[1] ?? "").split(".").slice(-2);
-  return SERVICE.test(email) || (!!name && [flat(domain.join("")), flat(domain[0] ?? "")].includes(flat(name)));
+  const brand = flat(domain[0] ?? "");
+  return SERVICE.test(email) || (!!name && [flat(domain.join("")), brand].includes(flat(name)))
+    || (brand.length >= 4 && flat(name.trim().split(/\s+/)[0]) === brand);
 }
 
 /**

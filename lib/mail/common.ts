@@ -45,6 +45,7 @@ export interface ThreadSummary {
   snippet: string;
   directly_addressed: boolean;
   message_count: number;
+  account_wrote: boolean;        // the account has written in the thread
   gmail_link: string;
 }
 
@@ -239,6 +240,7 @@ function toSummary(account: string, threadId: string, msgs: MessageMeta[], last:
     snippet: cleanText(last.snippet, LIMITS.snippetChars),
     directly_addressed: recipients.includes(account),
     message_count: msgs.length,
+    account_wrote: msgs.some((m) => m.fromAccount),
     gmail_link: gmailLink(account, threadId),
   };
 }
