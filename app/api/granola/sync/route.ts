@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { issuer } from "@/lib/auth/config";
 import { forget, isConnected, takeTurn } from "@/lib/granola/store";
-import { syncGranola } from "@/lib/granola/sync";
+import { checkGranola, syncGranola } from "@/lib/granola/sync";
 
 export const maxDuration = 60;
 
 const AUTO = 15 * 60; // seconds between the syncs that opening the page starts (Granola's free plan: 10 reads an hour)
+
+export async function GET(req: NextRequest) {
+  return NextResponse.json({ last: await checkGranola(issuer(req)) });
+}
 
 // The Reuniones button, and opening the page ({ auto: true }).
 export async function POST(req: NextRequest) {

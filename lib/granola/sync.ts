@@ -4,6 +4,16 @@ import { parseDate, parseMeetings } from "./parse";
 
 const PER_CALL = 10; // meetings get_meetings accepts at once
 
+/** Reads Granola's latest meeting without saving anything, to see that its answers are still understood. */
+export async function checkGranola(origin: string) {
+  return withGranola(origin, async (call) => {
+    const [last] = parseMeetings(await call("list_meetings", { time_range: "last_30_days" }));
+    if (!last) return null;
+    const [full] = parseMeetings(await call("get_meetings", { meeting_ids: [last.id] }));
+    return { id: last.id, date: full?.date, createdAt: full && parseDate(full.date), title: full?.title, summaryLength: full?.summary.length };
+  });
+}
+
 /** Brings Granola's new meetings. One without a summary yet waits for the next time, because a saved meeting is never changed. */
 export async function syncGranola(origin: string): Promise<{ added: number; waiting: number }> {
   return withGranola(origin, async (call) => {
