@@ -9,7 +9,7 @@ export const maxDuration = 60;
 const AUTO = 15 * 60; // seconds between the syncs that opening the page starts (Granola's free plan: 10 reads an hour)
 
 export async function GET(req: NextRequest) {
-  return NextResponse.json({ last: await checkGranola(issuer(req)) });
+  return NextResponse.json(await checkGranola(issuer(req)));
 }
 
 // The Reuniones button, and opening the page ({ auto: true }).

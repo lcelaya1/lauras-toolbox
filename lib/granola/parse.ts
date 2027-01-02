@@ -1,35 +1,27 @@
-// Granola answers with text in tags: <meeting id="…" title="…" date="Oct 8, 2026 12:12 PM"> with
-// <known_participants> and <summary> inside.
+// Granola answers with text in tags: <meeting id="…" title="…" created_at="2026-12-18T10:08:40+01:00"> with
+// <known_participants> and <summary> inside, and <pagination has_more="…" total_count="…">.
 
-export interface GranolaMeeting { id: string; title: string; date: string; participants: string; summary: string }
+export interface GranolaMeeting { id: string; title: string; createdAt: string | null; url: string; participants: string; summary: string }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", "#x27": "'" };
 const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|apos|#39|#x27);/g, (_, e: string) => ENTITIES[e]);
 
 const attribute = (tag: string, name: string) => decode(new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? "");
-const inside = (body: string, name: string) => decode(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(body)?.[1] ?? "").trim();
+const inside = (body: string, name: string) => decode(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(body)?.[1] ?? "").trim();
+const moment = (date: string) => (Number.isNaN(Date.parse(date)) ? null : new Date(date).toISOString());
 
 export function parseMeetings(text: string): GranolaMeeting[] {
   return [...text.matchAll(/<meeting(\s[^>]*)>([\s\S]*?)<\/meeting>/g)].map(([, tag, body]) => ({
     id: attribute(tag, "id"),
     title: attribute(tag, "title"),
-    date: attribute(tag, "date"),
+    createdAt: moment(attribute(tag, "created_at") || attribute(tag, "meeting_at")),
+    url: attribute(tag, "url").split("?")[0],
     participants: inside(body, "known_participants"),
-    summary: inside(body, "summary"),
+    summary: inside(body, "summary").replace(/^no summary\b.{0,80}$/i, ""),
   })).filter((m) => m.id);
 }
 
-const madridOffset = (at: number) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" })
-    .formatToParts(at).map((x) => [x.type, Number(x.value)]));
-  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(at / 60_000) * 60_000;
-};
-
-/** The moment a meeting started. A date that doesn't say its time zone is Madrid time. */
-export function parseDate(date: string): string | null {
-  const clean = date.replace(/\s+at\s+/i, " ").trim();
-  const zoned = /(Z|UTC|GMT([+-]\d{1,2}(:?\d{2})?)?|[+-]\d{2}:?\d{2})$/i.test(clean);
-  const at = Date.parse(zoned ? clean.replace(/GMT([+-])(\d)$/i, "GMT$10$2:00") : `${clean} UTC`);
-  if (Number.isNaN(at)) return null;
-  return new Date(zoned ? at : at - madridOffset(at - madridOffset(at))).toISOString();
-}
+const pagination = (text: string) => /<pagination(\s[^>]*)>/.exec(text)?.[1] ?? "";
+export const total = (text: string) => Number(attribute(pagination(text), "total_count")) || 0;
+/** What to send to get the next page, when there is one. */
+export const nextPage = (text: string) => (attribute(pagination(text), "has_more") === "true" ? attribute(pagination(text), "next_cursor") || inside(text, "next_cursor") || null : null);
