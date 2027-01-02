@@ -50,7 +50,7 @@ export default function Sidebar() {
 
   return (
     <>
-      <aside data-mode={personal ? "personal" : "work"} className="hidden md:flex w-60 shrink-0 flex-col px-3 pb-4 pt-6">
+      <aside data-mode={personal ? "personal" : "work"} className="hidden md:flex w-64 shrink-0 flex-col px-3 pb-4 pt-6">
         <Link href="/" className="mb-5 px-3 font-serif text-[22px] leading-none tracking-tight text-gray-900">
           Laura&apos;s Toolbox
         </Link>
@@ -62,7 +62,7 @@ export default function Sidebar() {
             const active = isActive(t.href);
             return (
               <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${t.href === "/tasks" ? "mt-4" : ""}
+                className={`flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm transition-colors ${t.href === "/tasks" ? "mt-4" : ""}
                   ${active
                     ? "bg-white font-medium text-gray-900 shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
                     : "text-gray-700 hover:bg-white/50 hover:text-gray-900"}`}>
