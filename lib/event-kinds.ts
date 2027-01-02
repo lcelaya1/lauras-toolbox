@@ -4,10 +4,10 @@ import { blockOfMeeting } from "./blocks";
 
 export const KINDS = {
   cuarto: { name: "4º", color: "#f4e08f", dot: "#d9b93a" },
-  fg: { name: "Future Game", color: "#f6bd8e", dot: "#e0935a" },
+  fg: { name: "FG", color: "#f6bd8e", dot: "#e0935a" },
   cop: { name: "COP", color: "#c3b0e6", dot: "#a08fc8" },
   sup: { name: "SUP", color: "#c0dca6", dot: "#8db36c" },
-  incubacion: { name: "Incubación y aceleración", color: "#bcd8ef", dot: "#6fa3cc" },
+  incubacion: { name: "I&A", color: "#bcd8ef", dot: "#6fa3cc" },
   otros: { name: "Otros", color: "#dedee1", dot: "#b3b4b9" },
   personal: { name: "Personal", color: "#f09d98", dot: "#d9716b" },
 };

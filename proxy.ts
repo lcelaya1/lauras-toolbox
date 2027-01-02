@@ -25,5 +25,5 @@ export const config = {
   matcher: ["/", "/ajustes", "/api/today/:path*", "/semana", "/pasos", "/habitos", "/api/habits/:path*", "/menu", "/api/menu/:path*", "/api/steps/:path*", "/cuarto", "/incubacion", "/api/blocks/:path*", "/mail/:path*", "/api/mail/:path*", "/tasks/:path*", "/api/tasks/list", "/api/tasks/toggle", "/api/tasks/add", "/api/tasks/due-date",
     "/api/tasks/update", "/api/tasks/delete", "/api/tasks/restore", "/api/tasks/deleted",
     "/api/tasks/reminder-link", "/api/tasks/all-reminder-links", "/api/tasks/send-to-reminders",
-    "/meetings/:path*", "/api/meetings/:path*", "/recordings/:path*", "/api/recordings/:path*", "/audio/:path*", "/api/transcribe"],
+    "/meetings/:path*", "/api/granola/:path*", "/api/meetings/:path*", "/recordings/:path*", "/api/recordings/:path*", "/audio/:path*", "/api/transcribe"],
 };

@@ -56,10 +56,11 @@ export default function MailPage() {
   const reading = trays === null || shown.some((t) => !inboxes[t.email]);
   const failed = shown.filter((t) => inboxes[t.email] === "error");
 
+  const newest = (a: { at: string }, b: { at: string }) => b.at.localeCompare(a.at);
   const waiting = read.flatMap((x) => x.waiting).sort((a, b) => b.score - a.score || b.at.localeCompare(a.at));
   const people = new Set<string>(); // one mail per person; their others wait below
-  const first = waiting.filter((m) => m.score >= FIRST_FROM && !people.has(m.from) && people.add(m.from)).slice(0, FIRST);
-  const later = waiting.filter((m) => !first.includes(m)).sort((a, b) => b.score - a.score || b.at.localeCompare(a.at));
+  const first = waiting.filter((m) => m.score >= FIRST_FROM && !people.has(m.from) && people.add(m.from)).slice(0, FIRST).sort(newest);
+  const later = waiting.filter((m) => !first.includes(m)).sort(newest);
   const senders = read.flatMap((x) => x.clean).sort((a, b) => b.count - a.count);
 
   const linked = list.filter((t) => t.connected);

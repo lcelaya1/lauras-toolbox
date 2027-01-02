@@ -55,6 +55,8 @@ export async function initDb(): Promise<void> {
       synced_at TEXT NOT NULL,
       raw_json TEXT NOT NULL DEFAULT ''
     );
+    -- Granola meetings deleted here, so that the sync does not bring them back
+    CREATE TABLE IF NOT EXISTS deleted_meetings (granola_id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS meta (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -230,8 +232,11 @@ export async function updateActa(id: string, url: string | null): Promise<boolea
 }
 
 export async function removeMeeting(id: string): Promise<void> {
-  const client = db();
-  await client.execute({ sql: "DELETE FROM meetings WHERE id = ?", args: [id] });
+  await initDb();
+  await db().batch([
+    { sql: "INSERT OR IGNORE INTO deleted_meetings (granola_id) SELECT granola_id FROM meetings WHERE id = ?", args: [id] },
+    { sql: "DELETE FROM meetings WHERE id = ?", args: [id] },
+  ], "write");
 }
 
 export async function getMeeting(id: string): Promise<MeetingMeta | null> {

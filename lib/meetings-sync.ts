@@ -2,8 +2,8 @@ import { createClient, type Client } from "@libsql/client";
 import { isTct, type Digest } from "./meeting-digest";
 import { initDb } from "./meetings-store";
 
-// Daily Granola → Toolbox sync, run by the morning brief routine: it reads meetings
-// through the Granola connector and saves them via the MCP tools. Insert-only: existing
+// Granola → Toolbox sync. Two ways in: the Reuniones page (lib/granola) and the morning brief
+// routine, which reads Granola's connector and saves via the MCP tools. Insert-only: existing
 // meetings (and their tasks / session notes) are never modified.
 
 function db() {
@@ -21,6 +21,19 @@ export interface IncomingMeeting {
   participants?: string;
   url?: string;
   digest?: Digest;
+  fromWeb?: boolean; // brought by the Reuniones page, so Claude has not read it yet
+}
+
+const WEB = "granola-web";
+
+/** Meetings the Reuniones page brought, still without the main points that Claude writes. */
+export async function findUnreadMeetings(): Promise<{ meeting_id: string; title: string }[]> {
+  await initDb();
+  const { rows } = await db().execute({
+    sql: "SELECT id, title FROM meetings WHERE digest = '' AND raw_json LIKE ? ORDER BY created_at DESC LIMIT 20",
+    args: [`%"source":"${WEB}"%`],
+  });
+  return rows.map((r) => ({ meeting_id: String(r.id), title: String(r.title) }));
 }
 
 /** TCT sessions of the last 60 days still without minutes, and the Google Doc that holds them all. */
@@ -46,7 +59,8 @@ export async function findUnsavedMeetings(granolaIds: string[]): Promise<string[
   let unsaved: string[] = [];
   if (granolaIds.length > 0) {
     const { rows } = await client.execute({
-      sql: `SELECT granola_id FROM meetings WHERE granola_id IN (${granolaIds.map(() => "?").join(",")})`,
+      sql: `SELECT granola_id FROM meetings WHERE granola_id IN (${granolaIds.map(() => "?").join(",")})
+            UNION SELECT granola_id FROM deleted_meetings`,
       args: granolaIds,
     });
     const saved = new Set(rows.map((r) => String(r.granola_id)));
@@ -68,14 +82,14 @@ export async function saveMeetingsIfNew(meetings: IncomingMeeting[]): Promise<{
   for (const m of meetings) {
     const raw = JSON.stringify({
       id: m.granolaId, title: m.title, created_at: m.createdAt,
-      url: m.url ?? null, participants: m.participants ?? "", source: "granola-mcp",
+      url: m.url ?? null, participants: m.participants ?? "", source: m.fromWeb ? WEB : "granola-mcp",
     });
     const meetingId = crypto.randomUUID();
     const res = await client.execute({
       sql: `INSERT INTO meetings (id, granola_id, title, summary, summary_markdown, transcript_json, session_notes, created_at, synced_at, raw_json, digest)
             SELECT ?, ?, ?, '', ?, '', '', ?, ?, ?, ?
-            WHERE NOT EXISTS (SELECT 1 FROM meetings WHERE granola_id = ?)`,
-      args: [meetingId, m.granolaId, m.title, m.summaryMarkdown, m.createdAt, syncedAt, raw, m.digest ? JSON.stringify(m.digest) : "", m.granolaId],
+            WHERE NOT EXISTS (SELECT 1 FROM meetings WHERE granola_id = ?) AND NOT EXISTS (SELECT 1 FROM deleted_meetings WHERE granola_id = ?)`,
+      args: [meetingId, m.granolaId, m.title, m.summaryMarkdown, m.createdAt, syncedAt, raw, m.digest ? JSON.stringify(m.digest) : "", m.granolaId, m.granolaId],
     });
     if (res.rowsAffected) added.push({ granola_id: m.granolaId, meeting_id: meetingId });
     else skipped.push(m.granolaId);

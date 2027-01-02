@@ -7,6 +7,7 @@ export const COOKIE = {
   google: "lt_google",     // in-flight Google login (state, nonce, PKCE verifier)
   authz: "lt_authz",       // in-flight MCP authorization request
   mailOauth: "lt_mail_oauth", // in-flight Gmail account connection (state, PKCE verifier, account)
+  granola: "lt_granola",   // in-flight Granola connection (state, PKCE verifier)
 };
 
 const cookieOptions = (maxAge: number) => ({

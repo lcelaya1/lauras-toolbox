@@ -6,7 +6,7 @@ import { listMeetings, updateActa, updateDigest, type Task } from "@/lib/meeting
 import { addStandaloneTask, addTasks, deleteTask, listTasks, restoreTask, setDueDate, setTaskDone, updateTask } from "@/lib/meetings-tasks";
 import { listRecordings } from "@/lib/blob-store";
 import { asDigest, isActaUrl } from "@/lib/meeting-digest";
-import { findMissingActas, findUnsavedMeetings, saveMeetingsIfNew } from "@/lib/meetings-sync";
+import { findMissingActas, findUnreadMeetings, findUnsavedMeetings, saveMeetingsIfNew } from "@/lib/meetings-sync";
 import { getPendingThreads, getRecentlyReplied, getThread, listAccounts, searchMail } from "@/lib/mail";
 import { LIMITS } from "@/lib/mail/common";
 import { isWeek, purchase } from "@/lib/menu";
@@ -372,6 +372,7 @@ dishes lists what is cooked and how many portions of it are eaten in the week; b
       {
         title: "Find Unsaved Meetings",
         description: `Given Granola meeting IDs (UUIDs from the Granola connector's list_meetings), return the ones not yet saved in the Toolbox. Use before fetching full meeting details, so only new meetings are fetched and saved. Calling it also records that the daily sync ran.
+Also returns saved_without_key_points: new meetings that the Toolbox already brought from Granola by itself and nobody has read yet. Treat them as new: read each with get_meeting, write its main points with save_meeting_digest, and save Laura's tasks with save_tasks if it has none.
 Also returns tct_without_acta: recent TCT 4º sessions with no minutes linked yet, and the Google Doc that holds the minutes. If a Google Docs connector is available, look there for the tab of each date and link it with set_meeting_acta; if the tab does not exist yet, leave it for another day.`,
         inputSchema: {
           granola_ids: z.array(z.string().min(1).max(100)).max(200).describe("Granola meeting IDs"),
@@ -379,8 +380,8 @@ Also returns tct_without_acta: recent TCT 4º sessions with no minutes linked ye
       },
       async ({ granola_ids }) => {
         const unsaved = await findUnsavedMeetings(granola_ids);
-        const actas = await findMissingActas();
-        return { content: [{ type: "text" as const, text: JSON.stringify({ unsaved, tct_without_acta: actas.meetings, actas_doc: actas.doc }, null, 2) }] };
+        const [actas, unread] = await Promise.all([findMissingActas(), findUnreadMeetings()]);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ unsaved, saved_without_key_points: unread, tct_without_acta: actas.meetings, actas_doc: actas.doc }, null, 2) }] };
       },
     );
 

@@ -146,6 +146,9 @@ export function parseAddressList(value: string | undefined): Address[] {
   return out;
 }
 
+// Accents written as entities (&iacute;), as some senders do.
+const MARKS: Record<string, string> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", tilde: "\u0303", uml: "\u0308", cedil: "\u0327" };
+
 // Plain, safe text: decode common entities, drop control / zero-width / bidi characters.
 export function cleanText(s: string, max?: number): string {
   let t = s
@@ -153,6 +156,7 @@ export function cleanText(s: string, max?: number): string {
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => safeChar(parseInt(n, 16)))
     .replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+    .replace(/&([a-z])(acute|grave|circ|tilde|uml|cedil);/gi, (_, c: string, mark: string) => (c + MARKS[mark.toLowerCase()]).normalize("NFC"))
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F​-‏‪-‮⁠-⁤﻿]/g, "")
     .replace(/\r\n?/g, "\n")

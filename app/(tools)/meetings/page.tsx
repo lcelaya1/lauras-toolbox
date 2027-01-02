@@ -115,7 +115,7 @@ function MarkdownNotes({ markdown }: { markdown: string }) {
   return <div className="flex flex-col gap-1">{elements}</div>;
 }
 
-// The brief runs on weekdays, so allow a weekend before flagging the sync as late.
+// Allow a weekend before flagging the sync as late.
 function syncIsLate(lastSyncedAt: string): boolean {
   return Date.now() - new Date(lastSyncedAt).getTime() > 3.5 * 24 * 60 * 60 * 1000;
 }
@@ -130,6 +130,7 @@ export default function MeetingsPage() {
     return localStorage.getItem("meetings_selected_id");
   });
   const [refreshing, setRefreshing] = useState(false);
+  const [connected, setConnected] = useState(true); // to Granola
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -203,20 +204,33 @@ export default function MeetingsPage() {
   }
 
   useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("granola"); // back from connecting it
+    if (result) window.history.replaceState(null, "", "/meetings");
     load();
-    const onVisible = () => { if (document.visibilityState === "visible") load(); };
+    sync(result !== "ok");
+    if (result === "error") setRefreshNote("No se ha podido conectar con Granola. Vuelve a probar.");
+    const onVisible = () => { if (document.visibilityState === "visible") { load(); sync(true); } };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Granola meetings are synced every weekday morning by the morning brief routine
-  // (MCP tools find_unsaved_meetings / save_meetings); this button only reloads.
-  async function handleRefresh() {
-    setRefreshing(true);
-    await load();
+  // Brings what is new in Granola. Opening the page does it too, without notes (the server spaces those out).
+  async function sync(auto = false) {
+    if (!auto) { setRefreshing(true); setRefreshNote(null); }
+    const res = await fetch("/api/granola/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ auto }) }).catch(() => null);
+    if (res?.status === 401) { window.location.reload(); return; } // session expired → sign in again
+    const data: { status: string; added?: number; waiting?: number } = (await res?.json().catch(() => null)) ?? { status: "error" };
+    setConnected(data.status !== "not_connected");
+    if (!auto || data.added) await load();
+    if (auto) return;
     setRefreshing(false);
-    setRefreshNote("Lista actualizada · Granola se sincroniza cada mañana a las 6:00 con el morning brief");
+    setRefreshNote({
+      ok: data.added ? `${data.added} ${data.added === 1 ? "reunión nueva" : "reuniones nuevas"}`
+        : data.waiting ? "Granola aún está escribiendo el resumen" : "Todo al día",
+      recent: "Todo al día",
+      error: "Granola no responde. Prueba en un rato.",
+    }[data.status] ?? null);
     setTimeout(() => setRefreshNote(null), 5000);
   }
 
@@ -367,18 +381,18 @@ export default function MeetingsPage() {
             {lastSyncedAt ? (
               <p
                 className={`text-xs mt-0.5 ${syncIsLate(lastSyncedAt) ? "text-amber-600" : "text-gray-400"}`}
-                title="Granola se sincroniza cada mañana con el morning brief"
               >
                 Sync Granola: {formatDate(lastSyncedAt)}
                 {syncStats && syncStats.added > 0 && ` · ${syncStats.added} nueva${syncStats.added !== 1 ? "s" : ""}`}
-                {syncIsLate(lastSyncedAt) && " · revisa el morning brief"}
+                {syncIsLate(lastSyncedAt) && " · hace días"}
               </p>
             ) : (
               <p className="text-xs text-gray-400 mt-0.5">Sin sincronizar</p>
             )}
-            {refreshNote && <p className="text-xs text-indigo-600 mt-0.5">{refreshNote}</p>}
+            {refreshNote && <p className="text-xs text-indigo-600 mt-0.5" role="status">{refreshNote}</p>}
+            {!connected && <a href="/api/granola/start" className="btn mt-2">Conectar Granola</a>}
           </div>
-          <button onClick={handleRefresh} title="Actualizar lista (Granola se sincroniza cada mañana con el morning brief)"
+          <button onClick={() => sync()} disabled={refreshing} title="Traer las reuniones nuevas de Granola" aria-label="Traer las reuniones nuevas de Granola"
             className="text-gray-400 hover:text-gray-600 transition-colors mt-0.5 shrink-0">
             <Icon name="refresh" className={`w-5 h-5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
@@ -396,7 +410,7 @@ export default function MeetingsPage() {
           ) : meetings.length === 0 ? (
             <div className="px-4 py-8 text-center">
               <p className="text-xs text-gray-400">No hay reuniones guardadas.</p>
-              <p className="text-xs text-gray-400 mt-1">Las reuniones de Granola llegan cada mañana con el morning brief.</p>
+              <p className="text-xs text-gray-400 mt-1">Cuando acabes una en Granola, saldrá aquí.</p>
             </div>
           ) : (
             meetings.map((m) => (

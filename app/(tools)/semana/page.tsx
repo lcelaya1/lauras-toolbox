@@ -10,6 +10,7 @@ import { addDays, allDayBars, columns, mondayOf } from "@/lib/week";
 
 const SHOWN = 8;  // undated tasks before linking to the full page
 const HOUR = 44;  // pixels
+const FIRST = 9, LAST = 20; // hours the grid always shows, so that every week is equally tall
 const DAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 
 const madridToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(new Date());
@@ -103,7 +104,7 @@ export default function WeekPage() {
         <div className="flex flex-wrap items-center gap-3">
           {monday && (
             <div className="flex items-center gap-1 text-gray-600">
-              {monday !== thisWeek && <button onClick={() => setMonday(thisWeek)} className="btn mr-1">Esta semana</button>}
+              <button onClick={() => setMonday(thisWeek)} className={`btn mr-1 ${monday === thisWeek ? "max-lg:hidden lg:invisible" : ""}`}>Esta semana</button>
               <button onClick={() => setMonday(addDays(monday, -7))} aria-label="Semana anterior" className="rounded-full p-2.5 hover:bg-gray-100">
                 <Icon name="chevron" className="h-4 w-4 rotate-180" />
               </button>
@@ -118,7 +119,8 @@ export default function WeekPage() {
 
       <div>
         <section aria-label="Tu semana">
-          {!calendar || !monday ? <Empty>Cargando…</Empty>
+          {!monday ? null
+            : !calendar ? <><Grid events={[]} monday={monday} today={today} /><div className="lg:hidden"><Empty>Cargando…</Empty></div></>
             : calendar.status !== "ok" ? <CalendarOff status={calendar.status} />
             : (
               <>
@@ -131,9 +133,9 @@ export default function WeekPage() {
 
         <div className="mt-10 grid gap-x-11 gap-y-9 md:grid-cols-2">
         <section className="min-w-0">
-          <Heading title={monday === thisWeek ? "Vence esta semana" : "Vence estos días"} />
+          <Heading title="Vence esta semana" />
             {tasks === null ? <Empty>{failed ? "No se ha podido cargar." : "Cargando…"}</Empty>
-              : due.length === 0 ? <Empty>Nada con fecha para estos días.</Empty>
+              : due.length === 0 ? <Empty>Nada con fecha para esta semana.</Empty>
               : due.map((t) => (
                 <Row key={t.task_id} t={t} done={checked.has(t.task_id)} onToggle={toggle} late={!!today && t.due_date! < today}
                   meta={weekday(t.due_date!).replace(/^./, (c) => c.toUpperCase())} />
@@ -160,33 +162,40 @@ const Title = ({ e }: { e: WeekEvent }) => e.meet_link
   ? <a href={e.meet_link} target="_blank" rel="noopener noreferrer" title="Abrir Google Meet" className="font-medium hover:underline">{e.title}</a>
   : <span className="font-medium">{e.title}</span>;
 
-// On a computer: the seven days side by side, each event at its hour.
+// Today's number goes in a circle.
+const DayNumber = ({ date, today }: { date: string; today: string | null }) => (
+  <span aria-current={date === today ? "date" : undefined}
+    className={`inline-flex h-9 items-center font-serif leading-none lining-nums ${date === today ? "w-9 shrink-0 justify-center rounded-full bg-indigo-600 text-[20px] text-white" : "text-[25px] text-gray-900"}`}>
+    {Number(date.slice(8))}
+  </span>
+);
+
+// On a computer: the seven days side by side, each event at its hour. What lasts all day, or
+// falls outside the hours shown, goes in the strip above, which is always there.
 function Grid({ events, monday, today }: DaysProps) {
-  const timed = events.filter((e) => !e.all_day);
-  const first = Math.min(9, ...timed.map((e) => Math.floor(e.from / 60)));
-  const last = Math.max(18, ...timed.map((e) => Math.ceil(e.to / 60)));
-  const hours = Array.from({ length: last - first }, (_, i) => first + i);
-  const allDay = events.some((e) => e.all_day);
+  const outside = (e: WeekEvent) => !e.all_day && (e.to <= FIRST * 60 || e.from >= LAST * 60);
+  const timed = events.filter((e) => !e.all_day && !outside(e));
+  const above = [...allDayBars(events), ...events.filter(outside).sort((a, b) => a.from - b.from).map((e) => ({ e, days: 1 }))];
+  const hours = Array.from({ length: LAST - FIRST }, (_, i) => FIRST + i);
   return (
     <div className="hidden grid-cols-[42px_repeat(5,minmax(0,1.4fr))_repeat(2,minmax(0,1fr))] gap-x-2 lg:grid">
       <span />
       {DAYS.map((d, i) => {
         const date = addDays(monday, i);
         return (
-          <p key={d} className="truncate px-1 pb-2.5 text-sm text-gray-600">
-            <span className={`mr-1.5 font-serif text-[25px] leading-none ${date === today ? "text-indigo-600 underline decoration-2 underline-offset-4" : "text-gray-900"}`}>{Number(date.slice(8))}</span>
-            <span className="capitalize">{d}</span>
+          <p key={d} className="flex items-center gap-1.5 pb-2 pl-1 text-sm text-gray-600">
+            <DayNumber date={date} today={today} />
+            <span className={`min-w-0 truncate capitalize ${date === today ? "font-medium text-gray-900" : ""}`}>{d}</span>
           </p>
         );
       })}
-      {allDay && (
-        <div className="col-span-full grid grid-flow-dense grid-cols-subgrid gap-y-1 pb-2.5">
-          {allDayBars(events).map(({ e, days }) => (
-            <p key={e.id} title={e.title} style={{ ...kindStyle(e.kind), gridColumn: `${e.day + 2} / span ${days}` }}
-              className="min-w-0 truncate rounded-lg px-2 py-0.5 text-[13px] text-gray-900">{e.title}</p>
-          ))}
-        </div>
-      )}
+      <div className="col-span-full mb-2.5 grid h-[62px] grid-flow-dense auto-rows-min grid-cols-subgrid content-start gap-y-1 overflow-y-auto">
+        {above.map(({ e, days }) => (
+          <p key={`${e.id}-${e.day}`} title={e.all_day ? e.title : `${e.title}, ${clock(e.from)} a ${clock(e.to)}`}
+            style={{ ...kindStyle(e.kind), gridColumn: `${e.day + 2} / span ${days}` }}
+            className="min-w-0 truncate rounded-lg px-2 py-0.5 text-[13px] text-gray-900">{!e.all_day && `${clock(e.from)} `}<Title e={e} /></p>
+        ))}
+      </div>
       <div>
         {hours.map((h) => <p key={h} style={{ height: HOUR }} className="text-[13px] leading-none text-gray-600">{h}:00</p>)}
       </div>
@@ -198,7 +207,8 @@ function Grid({ events, monday, today }: DaysProps) {
               className={`absolute overflow-hidden hyphens-auto break-words rounded-[10px] py-1 leading-[1.35] text-gray-900 ${of > 2 ? "px-1 text-[12px]" : "px-2 text-[13px]"}`}
               style={{
                 ...kindStyle(e.kind),
-                top: 5 + ((e.from - first * 60) / 60) * HOUR, height: Math.max(24, ((e.to - e.from) / 60) * HOUR - 1),
+                top: 5 + Math.min((Math.max(e.from, FIRST * 60) - FIRST * 60) / 60 * HOUR, hours.length * HOUR - 24),
+                height: Math.max(24, ((Math.min(e.to, LAST * 60) - Math.max(e.from, FIRST * 60)) / 60) * HOUR - 1),
                 left: `calc(4px + ${column} * (100% - 4px) / ${of})`, width: `calc((100% - 4px) / ${of} - 2px)`,
               }}>
               <Title e={e} /><span className="block">{when(e)}</span>
@@ -221,8 +231,8 @@ function DayList({ events, monday, today }: DaysProps) {
         return (
           <div key={d} className="flex gap-4 border-t border-gray-200 py-3.5">
             <p className="w-20 shrink-0 text-[13px] text-gray-600">
-              <span className={`block font-serif text-[25px] leading-none ${date === today ? "text-indigo-600 underline decoration-2 underline-offset-4" : "text-gray-900"}`}>{Number(date.slice(8))}</span>
-              <span className="mt-1.5 block capitalize">{d}</span>
+              <DayNumber date={date} today={today} />
+              <span className={`mt-0.5 block capitalize ${date === today ? "font-medium text-gray-900" : ""}`}>{d}</span>
             </p>
             <div className="min-w-0 flex-1 space-y-1.5">
               {list.length === 0 && <p className="text-[15px] text-gray-500">Nada</p>}

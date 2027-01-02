@@ -8,8 +8,7 @@ export async function GET() {
   return NextResponse.json({ meetings, lastSyncedAt, syncStats });
 }
 
-// Granola meetings are saved by the morning brief through the MCP tools
-// (find_unsaved_meetings / save_meetings); Granola's public API is no longer used.
+// Granola meetings come in through /api/granola/sync, or the morning brief and the MCP tools.
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   if (!body?.manual) {
