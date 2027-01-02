@@ -54,7 +54,7 @@ export const isInvite = (t: ThreadMeta) => INVITE.test(t.messages.at(-1)?.subjec
 const search = (account: string, q: string) =>
   `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#search/${encodeURIComponent(q)}`;
 
-/** Automatic mail and promotions still in the inbox, by sender, the most frequent first. */
+/** Automatic mail and promotions not opened yet, by sender, the most frequent first. */
 export function bySender(account: string, automatic: ThreadMeta[], invites: ThreadMeta[]): Sender[] {
   const senders = new Map<string, Sender>();
   const seen = new Set<string>();
@@ -65,10 +65,10 @@ export function bySender(account: string, automatic: ThreadMeta[], invites: Thre
     if (s) s.count++;
     else senders.set(key, { id: `${account}:${key}`, account, name, subject: t.messages.at(-1)!.subject || "(sin asunto)", count: 1, link: search(account, q) });
   };
-  for (const t of invites) add(t, "calendar", "Calendario", "in:inbox filename:ics");
+  for (const t of invites) add(t, "calendar", "Calendario", "in:inbox is:unread filename:ics");
   for (const t of automatic) {
     const { name, email } = t.messages.at(-1)!.from;
-    if (email) add(t, email, name || email, `in:inbox from:${email}`);
+    if (email) add(t, email, name || email, `in:inbox is:unread from:${email}`);
   }
   return [...senders.values()].sort((a, b) => b.count - a.count);
 }

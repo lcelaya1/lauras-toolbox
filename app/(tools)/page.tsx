@@ -94,10 +94,7 @@ export default function TodayPage() {
             {hello && <>{hello[0]}, Laura<span aria-hidden="true" className="ml-[0.3em] text-[0.78em]">{hello[1]}</span></>}
           </h1>
         </div>
-        <div className="flex min-w-0 flex-col gap-3.5 lg:items-end">
-          <DayOrWeek />
-          <QuickTask onSaved={loadTasks} />
-        </div>
+        <div className="flex min-w-0 lg:justify-end"><DayOrWeek /></div>
       </header>
 
       <div className={`gap-y-9 ${COLUMNS}`}>
@@ -285,52 +282,7 @@ function MailList({ mail, now }: { mail: Mail | "error" | null; now: number | nu
           Ver los {mail.threads.length}
         </button>
       )}
-      {mail.failed.length > 0 && <More href="/mail/cuentas">No he podido leer {mail.failed.join(", ")}</More>}
+      {mail.failed.length > 0 && <More href="/ajustes">No he podido leer {mail.failed.join(", ")}</More>}
     </>
-  );
-}
-
-// ── Apunta algo ─────────────────────────────────────────────────────────────
-
-function QuickTask({ onSaved }: { onSaved: () => Promise<void> }) {
-  const [text, setText] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<{ text: string; taskId?: string } | null>(null);
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    const value = text.trim();
-    if (value.length < 3 || saving) return;
-    setSaving(true);
-    const res = await post("/api/tasks/add", { text: value }).catch(() => null);
-    const data = await res?.json().catch(() => null);
-    setSaving(false);
-    if (!res?.ok) { setNote({ text: "No se ha podido guardar." }); return; }
-    setText("");
-    setNote(data.duplicate ? { text: "Ya la tenías en Tareas." } : { text: "Guardada en Tareas.", taskId: data.task_id });
-    await onSaved();
-  }
-
-  async function setForToday(taskId: string) {
-    const dueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(new Date());
-    const res = await post("/api/tasks/due-date", { taskId, dueDate }).catch(() => null);
-    setNote({ text: res?.ok ? "Vence hoy." : "No se ha podido poner la fecha." });
-    if (res?.ok) await onSaved();
-  }
-
-  return (
-    <form onSubmit={save} className="relative w-full">
-      <label className="flex min-h-12 items-center gap-2.5 rounded-full border border-gray-300 px-4 text-gray-600 focus-within:border-indigo-400">
-        <Icon name="plus" className="h-5 w-5 shrink-0" />
-        <input value={text} onChange={(e) => { setText(e.target.value); setNote(null); }} aria-label="Apunta algo" placeholder="Apunta algo"
-          maxLength={500} enterKeyHint="done" className="min-w-0 flex-1 bg-transparent text-base text-gray-900 outline-none placeholder:text-gray-500" />
-      </label>
-      <p role="status" className="absolute left-0 top-full mt-1 px-4 text-[13px] text-gray-600">
-        {saving ? "Guardando…" : note?.text}
-        {note?.taskId && (
-          <button type="button" onClick={() => setForToday(note.taskId!)} className="ml-2 font-medium text-indigo-600 hover:underline">Es para hoy</button>
-        )}
-      </p>
-    </form>
   );
 }

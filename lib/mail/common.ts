@@ -27,6 +27,7 @@ export interface MessageMeta {
   fromAccount: boolean;          // sent by the account itself
   isDraft: boolean;
   inInbox: boolean;
+  unread: boolean;
   automated: boolean;            // newsletter / no-reply / auto-submitted
 }
 

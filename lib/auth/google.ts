@@ -1,6 +1,8 @@
-// "Sign in with Google" for the Toolbox itself (identity only: openid email).
+// "Sign in with Google" for the Toolbox itself (identity only: email, name and picture).
 // Uses its own OAuth client (GOOGLE_LOGIN_CLIENT_ID) so personal Gmail accounts can sign in;
 // the Gmail-reading client lives in an Internal Workspace project.
+
+import type { Session } from "./session";
 
 // In-flight login, kept in a signed cookie between /login and /callback.
 export interface GoogleLoginState {
@@ -26,7 +28,7 @@ export function googleAuthUrl(p: { redirectUri: string; state: string; nonce: st
     client_id: credentials().id,
     redirect_uri: p.redirectUri,
     response_type: "code",
-    scope: "openid email",
+    scope: "openid email profile",
     state: p.state,
     nonce: p.nonce,
     code_challenge: p.codeChallenge,
@@ -36,12 +38,12 @@ export function googleAuthUrl(p: { redirectUri: string; state: string; nonce: st
   return url.toString();
 }
 
-// Exchanges the code and returns the verified email. The ID token comes straight from
+// Exchanges the code and returns who signed in, with a verified email. The ID token comes straight from
 // Google's token endpoint over TLS with client authentication, so per OIDC Core §3.1.3.7
 // its claims are checked without a separate signature verification.
 export async function exchangeGoogleCode(p: {
   code: string; redirectUri: string; codeVerifier: string; nonce: string;
-}): Promise<string> {
+}): Promise<Session> {
   const { id, secret } = credentials();
   const res = await fetch(TOKEN_URL, {
     method: "POST",
@@ -60,12 +62,13 @@ export async function exchangeGoogleCode(p: {
   if (!id_token) throw new Error("Google did not return an ID token");
 
   const claims = JSON.parse(Buffer.from(id_token.split(".")[1] ?? "", "base64url").toString()) as {
-    iss?: string; aud?: string; exp?: number; nonce?: string; email?: string; email_verified?: boolean;
+    iss?: string; aud?: string; exp?: number; nonce?: string; email?: string; email_verified?: boolean; name?: string; picture?: string;
   };
   if (claims.iss !== "https://accounts.google.com" && claims.iss !== "accounts.google.com") throw new Error("Bad issuer");
   if (claims.aud !== id) throw new Error("Bad audience");
   if (!claims.exp || claims.exp < Date.now() / 1000) throw new Error("ID token expired");
   if (claims.nonce !== p.nonce) throw new Error("Bad nonce");
   if (!claims.email || claims.email_verified !== true) throw new Error("Email not verified");
-  return claims.email.toLowerCase();
+  const picture = claims.picture && /^https:\/\/[\w-]+\.googleusercontent\.com\/[^\s"]{1,500}$/.test(claims.picture) ? claims.picture : undefined;
+  return { email: claims.email.toLowerCase(), name: claims.name?.slice(0, 100), picture };
 }

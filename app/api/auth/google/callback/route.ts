@@ -3,7 +3,7 @@ import { isAllowedEmail, issuer } from "@/lib/auth/config";
 import { safeEqual } from "@/lib/auth/crypto";
 import { exchangeGoogleCode, type GoogleLoginState } from "@/lib/auth/google";
 import { escapeHtml } from "@/lib/auth/http";
-import { clearCookie, COOKIE, readSignedCookie, setSession } from "@/lib/auth/session";
+import { clearCookie, COOKIE, readSignedCookie, setSession, type Session } from "@/lib/auth/session";
 
 function deny(message: string): Response {
   const res = new NextResponse(
@@ -26,9 +26,9 @@ export async function GET(req: NextRequest) {
   const code = q.get("code");
   if (!code) return deny("Falta el código de Google.");
 
-  let email: string;
+  let user: Session;
   try {
-    email = await exchangeGoogleCode({
+    user = await exchangeGoogleCode({
       code,
       redirectUri: `${issuer(req)}/api/auth/google/callback`,
       codeVerifier: login.verifier,
@@ -38,10 +38,10 @@ export async function GET(req: NextRequest) {
     console.error("Google sign-in failed:", e instanceof Error ? e.message : "unknown error");
     return deny("No se pudo verificar la cuenta de Google.");
   }
-  if (!isAllowedEmail(email)) return deny(`La cuenta ${email} no tiene acceso a esta app.`);
+  if (!isAllowedEmail(user.email)) return deny(`La cuenta ${user.email} no tiene acceso a esta app.`);
 
   const res = NextResponse.redirect(new URL(login.next, req.nextUrl));
-  setSession(res, email);
+  setSession(res, user);
   clearCookie(res, COOKIE.google);
   return res;
 }

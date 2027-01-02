@@ -8,7 +8,7 @@ import { FIRST_FROM, type Inbox, type Sender, type WaitingMail } from "@/lib/mai
 interface Tray { email: string; label: string; group: "work" | "mine"; connected: boolean }
 
 const FIRST = 5, LATER = 6, SENDERS = 6; // rows per list; the rest behind a button
-const REFRESH = 120_000; // on coming back from Gmail, so what was just opened is no longer counted
+const REFRESH = 20_000; // on coming back from Gmail, so what was just opened is no longer counted
 const WORK = ["#7fa593", "#a08fc8", "#9db7cf", "#e39a5f", "#b9bdb0", "#b58f9e"];
 const MINE = ["#dea38a", "#c98a8a", "#b58f7a", "#c4a86a"];
 
@@ -77,9 +77,8 @@ export default function MailPage() {
           <h1 className="min-h-[1.12em] text-balance font-serif text-[30px] leading-[1.12] tracking-tight text-gray-900 md:text-[40px]">
             {reading ? "Mirando tus buzones…" : first.length ? `${NUMBERS[first.length]} ${first.length === 1 ? "correo" : "correos"} que contestar primero` : "Nada urgente que contestar"}
           </h1>
-          <p className="mt-1.5 text-gray-600">Por importancia, aunque no sean los últimos que han llegado</p>
+          <p className="mt-1.5 text-gray-600">Sin abrir, por importancia. Al abrirlos en Gmail, salen de aquí</p>
         </div>
-        <Link href="/mail/cuentas" className="btn">Mis cuentas</Link>
       </header>
 
       <div className="grid gap-x-9 gap-y-9 lg:grid-cols-[13.5rem_minmax(0,1fr)] xl:grid-cols-[13.5rem_minmax(0,1fr)_15.5rem]">
@@ -100,7 +99,7 @@ export default function MailPage() {
         <div className="flex min-w-0 flex-col gap-8">
           {failed.length > 0 && (
             <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              No he podido leer {failed.map((t) => t.label).join(", ")}. <Link href="/mail/cuentas" className="font-medium underline">Revisar la cuenta</Link>
+              No he podido leer {failed.map((t) => t.label).join(", ")}. <Link href="/ajustes" className="font-medium underline">Revisar la cuenta</Link>
             </p>
           )}
           <section>
@@ -136,7 +135,7 @@ const tray = (on: boolean) => `flex min-h-11 shrink-0 items-center gap-3 whitesp
 
 function TrayButton({ t, color, inbox, on, pick }: { t: Tray; color: string; inbox?: Inbox | "error"; on: boolean; pick: () => void }) {
   if (!t.connected) {
-    return <Link href="/mail/cuentas" title={t.email} className={tray(false)}><Dot color={color} /><span className="min-w-0 flex-1 lg:truncate">{t.label}</span><span className="text-[13px] font-normal text-gray-600">Por conectar</span></Link>;
+    return <Link href="/ajustes" title={t.email} className={tray(false)}><Dot color={color} /><span className="min-w-0 flex-1 lg:truncate">{t.label}</span><span className="text-[13px] font-normal text-gray-600">Por conectar</span></Link>;
   }
   return (
     <button onClick={pick} aria-pressed={on} title={t.email} className={tray(on)}>
@@ -185,6 +184,7 @@ function Senders({ senders, info, reading, all: everyTray }: { senders: Sender[]
   return (
     <section className="min-w-0 self-start rounded-[18px] bg-indigo-50 px-5 py-5 lg:col-start-2 xl:col-start-auto">
       <Heading title="Para vaciar" note={senders.length ? "Último mes" : undefined} />
+      <p className="-mt-1 mb-3 text-sm text-gray-600">Avisos, promociones e invitaciones sin abrir</p>
       {(all ? senders : senders.slice(0, SENDERS)).map((s) => (
         <a key={s.id} href={s.link} target="_blank" rel="noopener noreferrer" className="group block border-t border-indigo-200 py-3 text-[15px]">
           <span className="flex gap-2.5 text-gray-900"><span className="min-w-0 flex-1 truncate font-medium">{s.name}</span><span>{s.count}</span></span>

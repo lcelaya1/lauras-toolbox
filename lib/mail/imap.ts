@@ -109,6 +109,7 @@ function toMeta(account: string, m: FetchMessageObject): MessageMeta {
     fromAccount: labels.has("\\Sent") || from.email === account,
     isDraft: labels.has("\\Draft"),
     inInbox: labels.has("\\Inbox"),
+    unread: !m.flags?.has("\\Seen"),
     automated: isAutomated(from.email, headerGetter(m.headers)),
   };
 }
@@ -127,7 +128,7 @@ async function snippetsFor(client: ImapFlow, uids: number[]): Promise<Map<number
 }
 
 const FETCH_FIELDS: FetchQueryObject = {
-  uid: true, envelope: true, internalDate: true, threadId: true, labels: true,
+  uid: true, envelope: true, internalDate: true, threadId: true, labels: true, flags: true,
   headers: ["list-unsubscribe", "auto-submitted", "precedence", "content-type"],
 };
 

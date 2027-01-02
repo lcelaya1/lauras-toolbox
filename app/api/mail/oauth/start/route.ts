@@ -11,8 +11,8 @@ export interface MailOauthState { state: string; verifier: string; account: stri
 // Protected by proxy.ts: only a signed-in Toolbox user gets here.
 export async function GET(req: NextRequest) {
   const account = (req.nextUrl.searchParams.get("account") ?? "").trim().toLowerCase();
-  if ((await findAccount(account))?.kind !== "oauth") return NextResponse.redirect(new URL("/mail/cuentas?error=unknown_account", req.nextUrl));
-  if (!isWorkspaceAccount(account) && !personalClientReady()) return NextResponse.redirect(new URL("/mail/cuentas?error=not_ready", req.nextUrl));
+  if ((await findAccount(account))?.kind !== "oauth") return NextResponse.redirect(new URL("/ajustes?error=unknown_account", req.nextUrl));
+  if (!isWorkspaceAccount(account) && !personalClientReady()) return NextResponse.redirect(new URL("/ajustes?error=not_ready", req.nextUrl));
   const pending: MailOauthState = { state: randomToken(), verifier: randomToken(48), account,
     ...(req.nextUrl.searchParams.get("from") === "hoy" ? { from: "hoy" as const } : {}) };
   const res = NextResponse.redirect(gmailAuthUrl({

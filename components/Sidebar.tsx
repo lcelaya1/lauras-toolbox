@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon, { type IconName } from "./Icons";
+import { Avatar, useMe } from "./Profile";
 
 // The two blocks of work have a colour dot instead of an icon; "short" is for the phone bar.
 interface Tool { href: string; label: string; short?: string; icon?: IconName; dot?: string }
@@ -41,7 +42,7 @@ function Mark({ t, className }: { t: Tool; className: string }) {
 }
 
 export default function Sidebar() {
-  const path = usePathname();
+  const path = usePathname(), me = useMe();
   const isActive = (href: string) => path === href || (href === "/" && path === "/semana") || (href !== "/" && path.startsWith(href + "/"));
 
   const personal = PERSONAL.some((t) => isActive(t.href));
@@ -72,14 +73,21 @@ export default function Sidebar() {
           })}
         </nav>
 
-        <div className="flex items-center gap-3 px-3">
-          <span className="flex h-8 w-8 select-none items-center justify-center rounded-full bg-indigo-600 font-serif text-sm text-white">L</span>
-          <span className="truncate text-sm text-gray-700">Laura Celaya</span>
-        </div>
+        <Link href="/ajustes" aria-current={path === "/ajustes" ? "page" : undefined}
+          className={`flex items-center gap-3 rounded-xl px-3 py-2 ${path === "/ajustes" ? "bg-white shadow-[0_1px_3px_rgb(0_0_0/0.08)]" : "hover:bg-white/50"}`}>
+          <Avatar me={me} />
+          <span className="min-w-0">
+            <span className="block truncate text-sm text-gray-900">{me?.name ?? "Laura Celaya"}</span>
+            <span className="block text-[13px] text-gray-600">Ajustes</span>
+          </span>
+        </Link>
       </aside>
 
       {/* Phone: the switch at the top, and the same sections as a bar at the bottom */}
-      <div className="px-3 py-2 md:hidden"><WorkOrPersonal personal={personal} className="mx-auto max-w-xs" /></div>
+      <div className="flex items-center gap-2 px-3 py-2 md:hidden">
+        <WorkOrPersonal personal={personal} className="ml-11 flex-1" />
+        <Link href="/ajustes" aria-label="Ajustes" className="flex h-11 w-9 shrink-0 items-center justify-center"><Avatar me={me} /></Link>
+      </div>
       <nav className="order-last flex shrink-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden">
         {tools.map((t) => {
           const active = isActive(t.href);

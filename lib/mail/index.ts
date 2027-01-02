@@ -186,23 +186,23 @@ export async function listTrays(): Promise<{ email: string; label: string; group
 const INBOX_HOURS = 24 * 30;
 const INBOX_WANT = LIMITS.candidatesPerAccount;
 
-/** One mailbox: who is waiting for an answer, by importance, and the automatic mail that could go. */
+/** One mailbox, only with what Laura hasn't opened: who is waiting for an answer, by importance, and the automatic mail. */
 export async function readInbox(a: MailAccount): Promise<Inbox> {
   const imap = a.kind === "imap";
   const deadline = Date.now() + LIMITS.accountBudgetMs;
-  const inInbox = (t: ThreadMeta) => t.messages.some((m) => m.inInbox);
+  const unopened = (t: ThreadMeta) => t.messages.some((m) => m.inInbox) && t.messages.some((m) => m.unread && !m.isDraft && !m.fromAccount);
   const isWaiting = (t: ThreadMeta) => summarizePending(a.email, t) !== null;
   const read = (query: string, select: (t: ThreadMeta) => boolean, snippet: (t: ThreadMeta) => boolean) => {
     const opts = { select, snippet, want: INBOX_WANT, deadline };
     return imap ? imapThreads(a.email, query, { ...opts, viaSent: false }) : gmailThreads(a.email, query, opts);
   };
-  const since = `after:${Math.floor(Date.now() / 1000) - INBOX_HOURS * 3600} -in:chats in:inbox`;
+  const since = `after:${Math.floor(Date.now() / 1000) - INBOX_HOURS * 3600} -in:chats in:inbox is:unread`;
   const none = () => false;
   // Gmail's API returns whole threads; over IMAP the search must include the replies outside the inbox.
   const [main, promos, invites, unread] = await withTimeout(Promise.all([
-    read(windowQuery(INBOX_HOURS, imap ? PENDING_EXTRA : `in:inbox ${PENDING_EXTRA}`), inInbox, isWaiting),
-    read(`${since} {category:promotions category:social from:calendar-notification@google.com}`, inInbox, none),
-    read(`${since} filename:ics`, isInvite, none),
+    read(windowQuery(INBOX_HOURS, imap ? PENDING_EXTRA : `in:inbox is:unread ${PENDING_EXTRA}`), unopened, isWaiting),
+    read(`${since} {category:promotions category:social from:calendar-notification@google.com}`, unopened, none),
+    read(`${since} filename:ics`, (t) => isInvite(t) && unopened(t), none),
     imap ? imapInboxUnread() : gmailInboxUnread(a.email),
   ]), LIMITS.accountTimeoutMs + 5_000, a.email);
 

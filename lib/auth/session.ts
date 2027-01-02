@@ -29,7 +29,7 @@ export function readSignedCookie<T>(req: NextRequest, name: string): T | null {
   return verify<T>(req.cookies.get(name)?.value);
 }
 
-export interface Session { email: string }
+export interface Session { email: string; name?: string; picture?: string }
 
 export function getSession(req: NextRequest): Session | null {
   const s = readSignedCookie<Session>(req, COOKIE.session);
@@ -37,8 +37,8 @@ export function getSession(req: NextRequest): Session | null {
   return s && isAllowedEmail(s.email) ? s : null;
 }
 
-export function setSession(res: NextResponse, email: string) {
-  setSignedCookie(res, COOKIE.session, { email }, TTL.session);
+export function setSession(res: NextResponse, { email, name, picture }: Session) {
+  setSignedCookie(res, COOKIE.session, { email, name, picture }, TTL.session);
 }
 
 // Only allow same-origin relative paths as post-login destinations.

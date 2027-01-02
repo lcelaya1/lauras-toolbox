@@ -8,7 +8,7 @@ import { saveRefreshToken } from "@/lib/mail/store";
 import type { MailOauthState } from "../start/route";
 
 function back(req: NextRequest, params: Record<string, string>) {
-  const res = NextResponse.redirect(new URL(`/mail/cuentas?${new URLSearchParams(params)}`, req.nextUrl));
+  const res = NextResponse.redirect(new URL(`/ajustes?${new URLSearchParams(params)}`, req.nextUrl));
   clearCookie(res, COOKIE.mailOauth);
   return res;
 }

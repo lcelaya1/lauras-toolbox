@@ -178,6 +178,7 @@ function toMeta(account: string, m: GmailMessage): MessageMeta {
     fromAccount: labels.has("SENT") || from.email === account,
     isDraft: labels.has("DRAFT"),
     inInbox: labels.has("INBOX"),
+    unread: labels.has("UNREAD"),
     automated: isAutomated(from.email, h),
   };
 }
