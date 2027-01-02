@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Icon from "@/components/Icons";
 import { Empty, Heading, post, Row } from "@/components/Lists";
 import type { BlockLink } from "@/lib/block-links";
-import { PROGRAMS, programStatus, type BlockId } from "@/lib/blocks";
+import { PROGRAMS, type BlockId } from "@/lib/blocks";
 import type { TaskView } from "@/lib/meetings-tasks";
 
 interface BlockData {
@@ -12,10 +12,7 @@ interface BlockData {
   links: BlockLink[];
 }
 
-const INTRO: Record<BlockId, [string, string]> = {
-  cuarto: ["4º", "Evaluaciones, liquidaciones y TCT"],
-  incubacion: ["Incubación y aceleración", "COP y SUP, Future Game, los Fundamentals y operaciones"],
-};
+const TITLE: Record<BlockId, string> = { cuarto: "4º", incubacion: "Incubación y aceleración" };
 
 // "2027-01-08" and ISO moments, both as "8 ene"
 const shortDate = (s: string) => new Date(s.length === 10 ? `${s}T12:00:00Z` : s)
@@ -71,9 +68,7 @@ export default function BlockPage({ block }: { block: BlockId }) {
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 md:px-10 md:py-11">
-      <h1 className="font-serif text-[32px] leading-[1.12] tracking-tight text-gray-900 md:text-[44px]">{INTRO[block][0]}</h1>
-      <p className="mb-9 mt-1.5 text-base text-gray-600">{INTRO[block][1]}</p>
-      {block === "incubacion" && <Year />}
+      <h1 className="mb-9 font-serif text-[32px] leading-[1.12] tracking-tight text-gray-900 md:text-[44px]">{TITLE[block]}</h1>
 
       <div className="grid gap-x-13 gap-y-9 lg:grid-cols-[1.3fr_1fr]">
         <section className="min-w-0">
@@ -124,40 +119,6 @@ const ITEM = "flex min-h-11 items-center gap-3 border-t border-gray-200 py-2.5 t
 const Dot = ({ color }: { color: string }) => (
   <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
 );
-
-// ── September to April, with the programme of each half ─────────────────────
-
-const MONTHS = ["Sep", "Oct", "Nov", "Dic", "Ene", "Feb", "Mar", "Abr"];
-
-function Year() {
-  const [month, setMonth] = useState<number | null>(null); // 1-12, known once in the browser
-  useEffect(() => {
-    setMonth(Number(new Intl.DateTimeFormat("en", { timeZone: "Europe/Madrid", month: "numeric" }).format(new Date())));
-  }, []);
-  return (
-    <div className="mb-10">
-      <div className="mb-2 grid grid-cols-8 text-[13px]">
-        {MONTHS.map((m, i) => (
-          <span key={m} className={month === ((i + 8) % 12) + 1 ? "font-semibold text-gray-900" : "text-gray-600"}>{m}</span>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-1.5">
-        {PROGRAMS.incubacion.filter((p) => p.months).map((p) => {
-          const status = month && programStatus(p.months!, month);
-          return (
-            <div key={p.category} style={status === "now" ? { background: p.soft } : undefined}
-              className={`rounded-xl px-4 py-3 text-[15px] ${status === "now" ? "text-gray-900" : "bg-gray-100 text-gray-600"}`}>
-              <p className={status === "now" ? "font-medium" : ""}>{p.name}</p>
-              <p className="min-h-5 text-sm">
-                {status === "now" ? "Ahora" : status === "done" ? "Terminado" : status === "before" ? `Empieza en ${p.months![0] === 1 ? "enero" : "septiembre"}` : ""}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 // ── Dónde está cada cosa ────────────────────────────────────────────────────
 
