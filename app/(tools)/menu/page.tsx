@@ -220,36 +220,36 @@ function RecipeView({ r, photo, slot, meals, skipped, past, stars, onBack, onRat
   const day = sweet ? "" : DAYS[Number(slot[0])].toLowerCase(), dinner = slot.endsWith("n");
   const skip = sweet ? (skipped ? "Volver a poner el dulce" : "Esta semana, sin dulce")
     : skipped ? `Volver a ponerlo el ${day}` : `El ${day} ${past ? (dinner ? "cené" : "comí") : dinner ? "ceno" : "como"} fuera`;
+  // As wide as the picture below.
+  const days = !sweet && times && (
+    <div role="img" aria-label={times} className="flex w-[13.25rem] justify-between md:w-60">
+      {DAYS.map((name, d) => {
+        const m = mine.find((x) => x.day === d);
+        return (
+          <span key={name} className="relative flex w-7 justify-center md:w-8">
+            <span className={`flex h-7 w-7 items-center justify-center rounded-full text-[13px] md:h-8 md:w-8 ${m ? "bg-indigo-600 text-white" : "bg-indigo-50 text-gray-500"}`}>{"LMXJVSD"[d]}</span>
+            {m && <span className="absolute top-full mt-0.5 text-[11px] leading-4 text-gray-600">{m.slot.endsWith("c") ? "Comida" : "Cena"}</span>}
+          </span>
+        );
+      })}
+    </div>
+  );
   return (
     <div className="mx-auto max-w-5xl px-5 py-8 md:px-11 md:py-12">
-      <button onClick={onBack} className="-ml-2 mb-3 flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[15px] text-gray-900 hover:bg-gray-50"><Icon name="back" className="h-4 w-4" />La semana</button>
+      <div className="mb-9 flex items-center justify-between">
+        <button onClick={onBack} className="-ml-2 flex shrink-0 min-h-11 items-center gap-1.5 rounded-full px-2 text-[15px] text-gray-900 hover:bg-gray-50"><Icon name="back" className="h-4 w-4" />La semana</button>
+        {days}
+      </div>
       <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between md:gap-12">
         <div className="min-w-0">
           <h1 className="text-balance font-serif text-[34px] leading-tight tracking-tight text-gray-900 md:text-[44px]">{r.name}</h1>
           {(frozen || r.tip) && (
             <p className="mt-1 text-[15px] text-gray-600">{[frozen && `Congela la otra ración para el ${DAYS[frozen.day].toLowerCase()}.`, r.tip].filter((x) => x && (frozen || !/^Cong[eé]la(lo)? s/.test(x))).join(" ")}</p>
           )}
-          {!sweet && times && (
-            <div role="img" aria-label={times} className="-ml-1 mt-5 flex gap-1.5">
-              {DAYS.map((name, d) => {
-                const m = mine.find((x) => x.day === d);
-                return (
-                  <span key={name} className="w-11 text-center text-xs text-gray-900">
-                    <span className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm ${m ? "bg-indigo-600 text-white" : "bg-indigo-50 text-gray-500"}`}>{"LMXJVSD"[d]}</span>
-                    <span className="mt-1 block h-4">{m && (m.slot.endsWith("c") ? "Comida" : "Cena")}</span>
-                  </span>
-                );
-              })}
-            </div>
-          )}
-          <dl className="mt-5 flex gap-9">
-            {([["bell", "Tiempo", `${r.minutes} min`], ["bowl", "Raciones", r.serves]] as const).map(([icon, label, value]) => (
-              <div key={label}>
-                <dt className="flex items-center gap-1.5 text-sm text-gray-600"><Icon name={icon} className="h-4 w-4" />{label}</dt>
-                <dd className="mt-0.5 text-xl tabular-nums text-gray-900">{value}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 text-[15px] text-gray-900">
+            <span className="flex items-center gap-1.5"><Icon name="bell" className="h-4 w-4 text-gray-600" />{r.minutes} min</span>
+            <span className="flex items-center gap-1.5"><Icon name="bowl" className="h-4 w-4 text-gray-600" />{r.serves} {String(r.serves) === "1" ? "ración" : "raciones"}</span>
+          </div>
           {r.tags && (
             <ul aria-label="Etiquetas" className="mt-4 flex flex-wrap gap-2">
               {r.tags.map((t) => <li key={t} className="rounded-full border border-gray-300 px-3 py-1 text-sm text-gray-600">{t}</li>)}
