@@ -203,9 +203,22 @@ function RecipeView({ r, photo, slot, meals, skipped, past, stars, onBack, onRat
       <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between md:gap-12">
         <div className="min-w-0">
           <h1 className="text-balance font-serif text-[34px] leading-tight tracking-tight text-gray-900 md:text-[44px]">{r.name}</h1>
-          <p className="mt-2 text-[15px] text-gray-600">{r.minutes} minutos{sweet ? `, ${r.serves} raciones` : times && `. ${times}`}</p>
+          {!sweet && times && <p className="mt-2 text-[15px] text-gray-600">{times}</p>}
           {(frozen || r.tip) && (
             <p className="mt-1 text-[15px] text-gray-600">{[frozen && `Congela la otra ración para el ${DAYS[frozen.day].toLowerCase()}.`, r.tip].filter((x) => x && (frozen || !/^Cong[eé]la(lo)? s/.test(x))).join(" ")}</p>
+          )}
+          <dl className="mt-5 flex gap-9">
+            {([["bell", "Tiempo", `${r.minutes} min`], ["bowl", "Raciones", r.serves]] as const).map(([icon, label, value]) => (
+              <div key={label}>
+                <dt className="flex items-center gap-1.5 text-sm text-gray-600"><Icon name={icon} className="h-4 w-4" />{label}</dt>
+                <dd className="mt-0.5 text-xl tabular-nums text-gray-900">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {r.tags && (
+            <ul aria-label="Etiquetas" className="mt-4 flex flex-wrap gap-2">
+              {r.tags.map((t) => <li key={t} className="rounded-full border border-gray-300 px-3 py-1 text-sm text-gray-600">{t}</li>)}
+            </ul>
           )}
         </div>
         {photo && (

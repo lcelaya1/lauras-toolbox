@@ -12,6 +12,7 @@ export interface Recipe {
   freeze?: boolean; // its second serving can wait in the freezer
   sweet?: boolean;
   tip?: string;
+  tags?: string[]; // meal, diet and how it is cooked, as its author labels it
 }
 /** The seven recipes go in the order of ORDER; the fourth one is the one that waits longest. */
 export interface Menu { id: string; price: string; recipes: string[]; sweet: string; link: string }
