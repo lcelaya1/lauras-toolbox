@@ -7,10 +7,12 @@ const PER_CALL = 10; // meetings get_meetings accepts at once
 /** Reads Granola's latest meeting without saving anything, to see that its answers are still understood. */
 export async function checkGranola(origin: string) {
   return withGranola(origin, async (call) => {
-    const [last] = parseMeetings(await call("list_meetings", { time_range: "last_30_days" }));
+    const list = await call("list_meetings", { time_range: "last_30_days" });
+    const [last] = parseMeetings(list);
     if (!last) return null;
-    const [full] = parseMeetings(await call("get_meetings", { meeting_ids: [last.id] }));
-    return { id: last.id, date: full?.date, createdAt: full && parseDate(full.date), title: full?.title, summaryLength: full?.summary.length };
+    const text = await call("get_meetings", { meeting_ids: [last.id] });
+    const [full] = parseMeetings(text);
+    return { listed: list.slice(0, 500), tags: text.replace(/<summary>[\s\S]*<\/summary>/, "<summary/>").slice(0, 900), id: last.id, date: full?.date, createdAt: full && parseDate(full.date), title: full?.title, summaryLength: full?.summary.length };
   });
 }
 
