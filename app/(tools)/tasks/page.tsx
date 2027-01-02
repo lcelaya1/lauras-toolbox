@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icons";
 import { Empty, post } from "@/components/Lists";
-import { agenda, dayName, daysBetween, subtitle, title, todayInMadrid } from "@/lib/agenda";
+import { agenda, dayName, daysBetween, title, todayInMadrid } from "@/lib/agenda";
 import { PROGRAM_OF } from "@/lib/blocks";
 import type { TaskCategory } from "@/lib/meetings-store";
 import type { DeletedTaskView, TaskView } from "@/lib/meetings-tasks";
@@ -117,12 +117,11 @@ export default function TasksPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 md:px-10 md:py-11">
-      <header className="mb-7 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+      <header className="mb-7 flex flex-wrap items-center justify-between gap-x-10 gap-y-5">
         <div className="min-w-0 flex-[1_1_24rem]">
           <h1 className="min-h-[1.12em] text-balance font-serif text-[30px] leading-[1.12] tracking-tight text-gray-900 md:text-[40px]">
             {open ? title(tasks.length) : failed ? "No he podido cargar tus tareas" : ""}
           </h1>
-          <p className="mt-1.5 min-h-6 text-gray-600">{open && today && subtitle(groups, today)}</p>
         </div>
         <QuickTask category={category === "all" ? "OPS" : category} onSaved={load} />
       </header>

@@ -21,7 +21,7 @@ export function agenda(tasks: TaskView[], today: string): DayGroup[] {
   }
   return [...days].map(([key, list]) => {
     const amount = `${list.length} ${list.length === 1 ? "tarea" : "tareas"}`;
-    if (key === "late") return { key, title: "Ya tocaba", note: amount, tasks: list };
+    if (key === "late") return { key, title: "Vencidas", note: amount, tasks: list };
     const n = daysBetween(today, key);
     if (n < 2) return { key, title: n ? "Mañana" : "Hoy", note: amount, tasks: list };
     return {
@@ -39,14 +39,3 @@ export function dayName(date: string, today: string): string {
 }
 
 export const title = (n: number) => (n === 0 ? "Nada por hacer" : `${capital(count(n))} ${n === 1 ? "cosa" : "cosas"} por hacer`);
-
-/** What comes first: the late ones and the next day with tasks. */
-export function subtitle(groups: DayGroup[], today: string): string {
-  const late = groups.find((g) => g.key === "late")?.tasks.length ?? 0;
-  const next = groups.find((g) => g.key !== "late");
-  const parts = [
-    late ? `${count(late)} ya ${late === 1 ? "tocaba" : "tocaban"}` : "",
-    next ? `${count(next.tasks.length)} ${next.tasks.length === 1 ? "es" : "son"} para ${dayName(next.key, today)}` : "",
-  ].filter(Boolean);
-  return capital(parts.join(" y "));
-}
