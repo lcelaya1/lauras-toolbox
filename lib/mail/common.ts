@@ -212,6 +212,10 @@ export function summarizePending(account: string, t: ThreadMeta): ThreadSummary 
   return toSummary(account, t.threadId, msgs, last);
 }
 
+// Still in the inbox, with something in it that Laura hasn't opened.
+export const isUnopened = (t: ThreadMeta) =>
+  t.messages.some((m) => m.inInbox) && t.messages.some((m) => m.unread && !m.isDraft && !m.fromAccount);
+
 // Recently replied: the account's own message is the latest one.
 export function summarizeReplied(account: string, t: ThreadMeta): ThreadSummary | null {
   const msgs = t.messages.filter((m) => !m.isDraft);

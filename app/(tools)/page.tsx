@@ -55,8 +55,8 @@ export default function TodayPage() {
       setNow(Date.now());
       loadTasks();
       loadCalendar();
-      // Reading every inbox is slow: at most every ten minutes.
-      if (Date.now() - mailAt > 600_000) { mailAt = Date.now(); loadMail(); }
+      // Reading every inbox is slow, but what was just opened in Gmail should go away on coming back.
+      if (Date.now() - mailAt > 20_000) { mailAt = Date.now(); loadMail(); }
     };
     load();
     const onVisible = () => { if (document.visibilityState === "visible") load(); };

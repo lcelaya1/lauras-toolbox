@@ -1,5 +1,5 @@
 import {
-  LIMITS, PENDING_EXTRA, sanitizeSearchQuery, summarizeMatch, summarizePending, summarizeReplied,
+  isUnopened, LIMITS, PENDING_EXTRA, sanitizeSearchQuery, summarizeMatch, summarizePending, summarizeReplied,
   windowQuery, withTimeout,
   type AccountError, type AccountStatus, type AccountTruncation, type FetchResult, type MailAccount,
   type ThreadMessage, type ThreadMeta, type ThreadSummary, type TruncationReason,
@@ -102,11 +102,11 @@ const summarize = (r: FetchResult, fn: (t: ThreadMeta) => ThreadSummary | null) 
   truncated: r.truncated,
 });
 
-export async function getPendingThreads(sinceHours?: number, accounts?: string[]) {
+export async function getPendingThreads(sinceHours?: number, accounts?: string[], unopenedOnly = false) {
   const hours = clampHours(sinceHours);
-  const query = windowQuery(hours, `in:inbox ${PENDING_EXTRA}`);
+  const query = windowQuery(hours, `in:inbox ${unopenedOnly ? "is:unread " : ""}${PENDING_EXTRA}`);
   const result = await acrossAccounts(accounts, async (a, deadline) => {
-    const fn = (t: ThreadMeta) => summarizePending(a.email, t);
+    const fn = (t: ThreadMeta) => (unopenedOnly && !isUnopened(t) ? null : summarizePending(a.email, t));
     const opts = { select: (t: ThreadMeta) => fn(t) !== null, want: LIMITS.threadsPerAccount, deadline };
     const r = a.kind === "oauth"
       ? await gmailThreads(a.email, query, opts)
@@ -190,7 +190,6 @@ const INBOX_WANT = LIMITS.candidatesPerAccount;
 export async function readInbox(a: MailAccount): Promise<Inbox> {
   const imap = a.kind === "imap";
   const deadline = Date.now() + LIMITS.accountBudgetMs;
-  const unopened = (t: ThreadMeta) => t.messages.some((m) => m.inInbox) && t.messages.some((m) => m.unread && !m.isDraft && !m.fromAccount);
   const isWaiting = (t: ThreadMeta) => summarizePending(a.email, t) !== null;
   const read = (query: string, select: (t: ThreadMeta) => boolean, snippet: (t: ThreadMeta) => boolean) => {
     const opts = { select, snippet, want: INBOX_WANT, deadline };
@@ -200,9 +199,9 @@ export async function readInbox(a: MailAccount): Promise<Inbox> {
   const none = () => false;
   // Gmail's API returns whole threads; over IMAP the search must include the replies outside the inbox.
   const [main, promos, invites, unread] = await withTimeout(Promise.all([
-    read(windowQuery(INBOX_HOURS, imap ? PENDING_EXTRA : `in:inbox is:unread ${PENDING_EXTRA}`), unopened, isWaiting),
-    read(`${since} {category:promotions category:social from:calendar-notification@google.com}`, unopened, none),
-    read(`${since} filename:ics`, (t) => isInvite(t) && unopened(t), none),
+    read(windowQuery(INBOX_HOURS, imap ? PENDING_EXTRA : `in:inbox is:unread ${PENDING_EXTRA}`), isUnopened, isWaiting),
+    read(`${since} {category:promotions category:social from:calendar-notification@google.com}`, isUnopened, none),
+    read(`${since} filename:ics`, (t) => isInvite(t) && isUnopened(t), none),
     imap ? imapInboxUnread() : gmailInboxUnread(a.email),
   ]), LIMITS.accountTimeoutMs + 5_000, a.email);
 
