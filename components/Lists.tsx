@@ -13,7 +13,8 @@ export function post(url: string, body: unknown) {
 export function Heading({ title, count, note, href }: { title: string; count?: number; note?: string; href?: string }) {
   return (
     <div className="mb-2 flex items-baseline justify-between gap-3">
-      <h2 className="font-serif text-[22px] leading-tight text-gray-900">{href ? <Link href={href} className="hover:text-indigo-600">{title}</Link> : title}{count !== undefined && <span className="ml-2.5 lining-nums text-gray-500">{count}</span>}</h2>
+      <h2 className="font-serif text-[22px] leading-tight text-gray-900">{href ? <Link href={href} className="hover:text-indigo-600">{title}</Link> : title}</h2>
+      {count !== undefined && <span className="font-serif text-[22px] leading-tight lining-nums text-gray-900">{count}</span>}
       {note && <span className="text-[13px] text-gray-500">{note}</span>}
     </div>
   );
