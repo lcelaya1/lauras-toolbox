@@ -186,7 +186,7 @@ export async function listTrays(): Promise<{ email: string; label: string; group
 const INBOX_HOURS = 24 * 30;
 const INBOX_WANT = LIMITS.candidatesPerAccount;
 
-/** One mailbox, only with what Laura hasn't opened: who is waiting for an answer, by importance, and the automatic mail. */
+/** One mailbox: everything Laura hasn't opened, as counted beside its name. Who wrote, by importance, and the automatic mail. */
 export async function readInbox(a: MailAccount): Promise<Inbox> {
   const imap = a.kind === "imap";
   const deadline = Date.now() + LIMITS.accountBudgetMs;
@@ -195,27 +195,30 @@ export async function readInbox(a: MailAccount): Promise<Inbox> {
     const opts = { select, snippet, want: INBOX_WANT, deadline };
     return imap ? imapThreads(a.email, query, { ...opts, viaSent: false }) : gmailThreads(a.email, query, opts);
   };
-  const since = `after:${Math.floor(Date.now() / 1000) - INBOX_HOURS * 3600} -in:chats in:inbox is:unread`;
+  // However old, except over IMAP, where the search goes through every message: there, the last month.
+  const since = `${imap ? `after:${Math.floor(Date.now() / 1000) - INBOX_HOURS * 3600} ` : ""}-in:chats in:inbox is:unread`;
   const none = () => false;
   // Gmail's API returns whole threads; over IMAP the search must include the replies outside the inbox.
-  const [main, promos, invites, unread] = await withTimeout(Promise.all([
-    read(windowQuery(INBOX_HOURS, imap ? PENDING_EXTRA : `in:inbox is:unread ${PENDING_EXTRA}`), isUnopened, isWaiting),
+  const [main, promos, files, unread] = await withTimeout(Promise.all([
+    read(imap ? windowQuery(INBOX_HOURS, PENDING_EXTRA) : `${since} -filename:ics -from:calendar-notification@google.com ${PENDING_EXTRA}`, isUnopened, isWaiting),
     read(`${since} {category:promotions category:social from:calendar-notification@google.com}`, isUnopened, none),
-    read(`${since} filename:ics`, (t) => isInvite(t) && isUnopened(t), none),
+    read(`${since} filename:ics ${PENDING_EXTRA}`, isUnopened, isWaiting),
     imap ? imapInboxUnread() : gmailInboxUnread(a.email),
   ]), LIMITS.accountTimeoutMs + 5_000, a.email);
 
-  const waiting = main.threads.flatMap((t) => {
-    const s = summarizePending(a.email, t);
+  const invites = files.threads.filter(isInvite);
+  const mail = [...main.threads, ...files.threads.filter((t) => !isInvite(t))];
+  const isAutomatic = (t: ThreadMeta) => !!t.messages.filter((m) => !m.isDraft).at(-1)?.automated;
+  const waiting = mail.filter((t) => !isAutomatic(t)).flatMap((t) => {
+    const pending = summarizePending(a.email, t), s = pending ?? summarizeReplied(a.email, t); // answered, but not opened
     return s ? [{
       id: `${a.email}:${s.thread_id}`, account: a.email, from: s.from.name || s.from.email, subject: s.subject,
-      snippet: preview(s.snippet), at: s.last_message_at, link: s.gmail_link, score: importance(a, t, s),
+      snippet: preview(s.snippet), at: s.last_message_at, link: s.gmail_link, score: pending ? importance(a, t, s) : 0,
     }] : [];
   }).sort((x, y) => y.score - x.score || x.at.localeCompare(y.at));
-  const automatic = main.threads.filter((t) => t.messages.filter((m) => !m.isDraft).at(-1)?.automated);
   return {
     account: a.email, unread, waiting,
-    clean: bySender(a.email, [...promos.threads, ...automatic], invites.threads),
-    partial: !!(main.truncated || promos.truncated || invites.truncated),
+    clean: bySender(a.email, [...promos.threads, ...mail.filter(isAutomatic)], invites),
+    partial: !!(main.truncated || promos.truncated || files.truncated),
   };
 }

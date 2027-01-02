@@ -12,11 +12,9 @@ const REFRESH = 20_000; // on coming back from Gmail, so what was just opened is
 const WORK = ["#7fa593", "#a08fc8", "#9db7cf", "#e39a5f", "#b9bdb0", "#b58f9e"];
 const MINE = ["#dea38a", "#c98a8a", "#b58f7a", "#c4a86a"];
 
-const NUMBERS = ["Ningún", "Un", "Dos", "Tres", "Cuatro", "Cinco"];
-
 function ago(iso: string) {
   const n = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
-  return n < 1 ? "Hoy" : n === 1 ? "1 día" : `${n} días`;
+  return n < 1 ? "Hoy" : n === 1 ? "1 día" : n < 60 ? `${n} días` : `${Math.round(n / 30)} meses`;
 }
 
 // Every mailbox in one place: who to answer first, and what can go. Read only; each mail opens in Gmail.
@@ -72,14 +70,7 @@ export default function MailPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 md:px-10 md:py-11">
-      <header className="mb-8 flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-        <div className="min-w-0">
-          <h1 className="min-h-[1.12em] text-balance font-serif text-[30px] leading-[1.12] tracking-tight text-gray-900 md:text-[40px]">
-            {reading ? "Mirando tus buzones…" : first.length ? `${NUMBERS[first.length]} ${first.length === 1 ? "correo" : "correos"} que contestar primero` : "Nada urgente que contestar"}
-          </h1>
-          <p className="mt-1.5 text-gray-600">Sin abrir, por importancia. Al abrirlos en Gmail, salen de aquí</p>
-        </div>
-      </header>
+      <h1 className="mb-8 font-serif text-[32px] leading-[1.12] tracking-tight text-gray-900 md:text-[44px]">Correos</h1>
 
       <div className="grid gap-x-9 gap-y-9 lg:grid-cols-[13.5rem_minmax(0,1fr)] xl:grid-cols-[13.5rem_minmax(0,1fr)_15.5rem]">
         <section className="min-w-0 lg:row-span-2 xl:row-span-1" aria-label="Bandejas">
@@ -113,7 +104,7 @@ export default function MailPage() {
         <Senders key={chosen} senders={senders} info={info} reading={reading} all={!chosen} />
       </div>
       {read.some((x) => x.partial) && !reading && (
-        <p className="mt-8 text-[13px] text-gray-500">Hay tanto correo que alguna bandeja no se ha leído entera. Puede faltar algo de las últimas semanas.</p>
+        <p className="mt-8 text-[13px] text-gray-500">Hay tanto correo sin abrir que alguna bandeja no se ha leído entera. Faltan los más antiguos.</p>
       )}
     </div>
   );
@@ -171,7 +162,7 @@ function Later({ mails, info, reading }: { mails: WaitingMail[]; info: Info; rea
   const [all, setAll] = useState(false);
   return (
     <section>
-      <Heading title="Cuando puedas" note={mails.length ? "Último mes" : undefined} />
+      <Heading title="Cuando puedas" />
       {(all ? mails : mails.slice(0, LATER)).map((m) => <Mail key={m.id} m={m} {...info.get(m.account)!} />)}
       {!all && mails.length > LATER && <ShowAll n={mails.length} onClick={() => setAll(true)} />}
       {mails.length === 0 && <Empty>{reading ? "Leyendo…" : "Nada más por aquí."}</Empty>}
@@ -183,7 +174,7 @@ function Senders({ senders, info, reading, all: everyTray }: { senders: Sender[]
   const [all, setAll] = useState(false);
   return (
     <section className="min-w-0 self-start rounded-[18px] bg-indigo-50 px-5 py-5 lg:col-start-2 xl:col-start-auto">
-      <Heading title="Para vaciar" note={senders.length ? "Último mes" : undefined} />
+      <Heading title="Para vaciar" />
       <p className="-mt-1 mb-3 text-sm text-gray-600">Avisos, promociones e invitaciones sin abrir</p>
       {(all ? senders : senders.slice(0, SENDERS)).map((s) => (
         <a key={s.id} href={s.link} target="_blank" rel="noopener noreferrer" className="group block border-t border-indigo-200 py-3 text-[15px]">
