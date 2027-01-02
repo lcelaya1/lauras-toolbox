@@ -82,6 +82,7 @@ export default function WeekPage() {
   }
 
   const calendar = week && week.monday === monday ? week.data : null;
+  const left = (list: TaskView[]) => list.filter((t) => !checked.has(t.task_id)).length;
   const undated = (tasks ?? []).filter((t) => !t.due_date).sort((a, b) => b.age_days - a.age_days);
   const due = monday ? (tasks ?? []).filter((t) => t.due_date && t.due_date >= monday && t.due_date <= addDays(monday, 6))
     .sort((a, b) => a.due_date!.localeCompare(b.due_date!)) : [];
@@ -133,7 +134,7 @@ export default function WeekPage() {
 
         <div className="mt-10 grid gap-x-11 gap-y-9 md:grid-cols-2">
         <section className="min-w-0">
-          <Heading title="Vence esta semana" />
+          <Heading title="Vence esta semana" count={tasks ? left(due) : undefined} />
             {tasks === null ? <Empty>{failed ? "No se ha podido cargar." : "Cargando…"}</Empty>
               : due.length === 0 ? <Empty>Nada con fecha para esta semana.</Empty>
               : due.map((t) => (
@@ -142,7 +143,7 @@ export default function WeekPage() {
               ))}
         </section>
         <section className="min-w-0">
-          <Heading title="Sin fecha todavía" />
+          <Heading title="Sin fecha todavía" count={tasks ? left(undated) : undefined} />
           {tasks === null ? <Empty>{failed ? "No se ha podido cargar." : "Cargando…"}</Empty>
             : undated.length === 0 ? <Empty>Todas tus tareas tienen fecha.</Empty>
             : undated.slice(0, SHOWN).map((t) => (
