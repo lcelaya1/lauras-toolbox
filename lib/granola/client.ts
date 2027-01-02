@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { auth, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { forget, read, write } from "./store";
 
 // Granola's official MCP server, the same one Claude's connector uses. Free plan: notes of the
@@ -51,7 +52,7 @@ export async function finishLogin(origin: string, code: string, verifier: string
 }
 
 /** Runs `work` with a function that calls one of Granola's tools and returns its text. */
-export async function withGranola<T>(origin: string, work: (call: (tool: string, args: Record<string, unknown>) => Promise<string>) => Promise<T>): Promise<T> {
+export async function withGranola<T>(origin: string, work: (call: (tool: string, args: Record<string, unknown>) => Promise<string>, tools: () => Promise<Tool[]>) => Promise<T>): Promise<T> {
   const client = new Client({ name: "lauras-toolbox", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(SERVER), { authProvider: provider(origin) }));
   try {
@@ -60,7 +61,7 @@ export async function withGranola<T>(origin: string, work: (call: (tool: string,
       const text = (res.content as { type: string; text?: string }[]).map((c) => (c.type === "text" ? c.text ?? "" : "")).join("\n");
       if (res.isError) throw new Error(`Granola ${tool}: ${text.slice(0, 200)}`);
       return text;
-    });
+    }, async () => (await client.listTools()).tools);
   } finally {
     await client.close().catch(() => undefined);
   }

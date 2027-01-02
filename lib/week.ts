@@ -28,12 +28,23 @@ export function columns<T extends { from: number; to: number }>(events: T[]): { 
   return out;
 }
 
-/** All-day events, each once, with how many days of the week it takes from its first one. */
+/** All-day events, each once, with how many days of the week it takes from its first one; the longest first in each day. */
 export function allDayBars(events: WeekEvent[]): { e: WeekEvent; days: number }[] {
   const bars = new Map<string, { e: WeekEvent; days: number }>();
   for (const e of events.filter((x) => x.all_day).sort((a, b) => a.day - b.day)) {
     const bar = bars.get(e.id);
     if (bar) bar.days++; else bars.set(e.id, { e, days: 1 });
   }
-  return [...bars.values()];
+  return [...bars.values()].sort((a, b) => a.e.day - b.e.day || b.days - a.days);
+}
+
+/** The line each bar goes on, so that none covers another. */
+export function lanes<T extends { e: { day: number }; days: number }>(bars: T[]): (T & { lane: number })[] {
+  const ends: number[] = []; // first free day of each line
+  return bars.map((b) => {
+    const free = ends.findIndex((day) => day <= b.e.day);
+    const lane = free < 0 ? ends.length : free;
+    ends[lane] = b.e.day + b.days;
+    return { ...b, lane };
+  });
 }

@@ -6,7 +6,7 @@ import { CalendarOff, CATEGORY, DayOrWeek, Empty, Heading, More, post, Row } fro
 import type { WeekCalendar, WeekEvent } from "@/lib/calendar";
 import type { TaskView } from "@/lib/meetings-tasks";
 import { KINDS, kindStyle } from "@/lib/event-kinds";
-import { addDays, allDayBars, columns, mondayOf } from "@/lib/week";
+import { addDays, allDayBars, columns, lanes, mondayOf } from "@/lib/week";
 
 const SHOWN = 8;  // undated tasks before linking to the full page
 const HOUR = 44;  // pixels
@@ -171,11 +171,14 @@ const DayNumber = ({ date, today }: { date: string; today: string | null }) => (
 );
 
 // On a computer: the seven days side by side, each event at its hour. What lasts all day, or
-// falls outside the hours shown, goes in the strip above, which is always there.
+// falls outside the hours shown, goes in the strip above: one line, always there, and an arrow to see the rest (as in Google Calendar).
 function Grid({ events, monday, today }: DaysProps) {
+  const [open, setOpen] = useState(false); // the strip: one line, or all of them
   const outside = (e: WeekEvent) => !e.all_day && (e.to <= FIRST * 60 || e.from >= LAST * 60);
   const timed = events.filter((e) => !e.all_day && !outside(e));
-  const above = [...allDayBars(events), ...events.filter(outside).sort((a, b) => a.from - b.from).map((e) => ({ e, days: 1 }))];
+  const above = lanes([...allDayBars(events), ...events.filter(outside).map((e) => ({ e, days: 1 }))]
+    .sort((a, b) => a.e.day - b.e.day || b.days - a.days || a.e.from - b.e.from));
+  const more = above.filter((b) => b.lane > 0).length;
   const hours = Array.from({ length: LAST - FIRST }, (_, i) => FIRST + i);
   return (
     <div className="hidden grid-cols-[42px_repeat(5,minmax(0,1.4fr))_repeat(2,minmax(0,1fr))] gap-x-2 lg:grid">
@@ -189,10 +192,16 @@ function Grid({ events, monday, today }: DaysProps) {
           </p>
         );
       })}
-      <div className="col-span-full mb-2.5 grid h-[62px] grid-flow-dense auto-rows-min grid-cols-subgrid content-start gap-y-1 overflow-y-auto">
-        {above.map(({ e, days }) => (
+      <div className="col-span-full mb-2.5 grid min-h-[24px] auto-rows-[24px] grid-cols-subgrid gap-y-1">
+        {more > 0 && (
+          <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? "Ver solo una fila" : `Ver ${more} más`} title={open ? "Ver solo una fila" : `Ver ${more} más`}
+            style={{ gridColumn: 1, gridRow: 1 }} className="-ml-1.5 flex h-6 items-center gap-0.5 justify-self-start rounded-full px-1.5 text-[13px] text-gray-600 hover:bg-gray-100">
+            <Icon name="chevron" className={`h-3.5 w-3.5 transition-transform ${open ? "-rotate-90" : "rotate-90"}`} />{!open && `+${more}`}
+          </button>
+        )}
+        {above.filter((b) => open || b.lane === 0).map(({ e, days, lane }) => (
           <p key={`${e.id}-${e.day}`} title={e.all_day ? e.title : `${e.title}, ${clock(e.from)} a ${clock(e.to)}`}
-            style={{ ...kindStyle(e.kind), gridColumn: `${e.day + 2} / span ${days}` }}
+            style={{ ...kindStyle(e.kind), gridColumn: `${e.day + 2} / span ${days}`, gridRow: lane + 1 }}
             className="min-w-0 truncate rounded-lg px-2 py-0.5 text-[13px] text-gray-900">{!e.all_day && `${clock(e.from)} `}<Title e={e} /></p>
         ))}
       </div>
