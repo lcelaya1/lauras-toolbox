@@ -11,6 +11,7 @@ export interface Recipe {
   id: string; name: string; minutes: number; serves: number; items: Item[]; steps: string[]; link: string;
   freeze?: boolean; // its second serving can wait in the freezer
   sweet?: boolean;
+  about?: string; // what the dish is like, in a sentence
   tip?: string;
   tags?: string[]; // meal, diet and how it is cooked, as its author labels it
 }

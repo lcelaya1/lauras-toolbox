@@ -243,9 +243,7 @@ function RecipeView({ r, photo, slot, meals, skipped, past, stars, onBack, onRat
       <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between md:gap-12">
         <div className="min-w-0">
           <h1 className="text-balance font-serif text-[34px] leading-tight tracking-tight text-gray-900 md:text-[44px]">{r.name}</h1>
-          {(frozen || r.tip) && (
-            <p className="mt-1 text-[15px] text-gray-600">{[frozen && `Congela la otra ración para el ${DAYS[frozen.day].toLowerCase()}.`, r.tip].filter((x) => x && (frozen || !/^Cong[eé]la(lo)? s/.test(x))).join(" ")}</p>
-          )}
+          {r.about && <p className="mt-2 max-w-xl text-pretty text-[17px] leading-relaxed text-gray-600">{r.about}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 text-[15px] text-gray-900">
             <span className="flex items-center gap-1.5"><Icon name="bell" className="h-4 w-4 text-gray-600" />{r.minutes} min</span>
             <span className="flex items-center gap-1.5"><Icon name="bowl" className="h-4 w-4 text-gray-600" />{r.serves} {String(r.serves) === "1" ? "ración" : "raciones"}</span>
@@ -272,6 +270,9 @@ function RecipeView({ r, photo, slot, meals, skipped, past, stars, onBack, onRat
           <ol className="border-t border-gray-200 pt-2.5 text-[15px]">
             {r.steps.map((s, i) => <li key={i} className="flex gap-4 py-2 leading-normal"><span className="w-4 shrink-0 tabular-nums text-indigo-500">{i + 1}</span><span className="text-gray-900">{s}</span></li>)}
           </ol>
+          {(frozen || r.tip) && (
+            <p className="mt-3 rounded-xl bg-indigo-50 px-4 py-3 text-[15px] text-gray-900">{[frozen && `Congela la otra ración para el ${DAYS[frozen.day].toLowerCase()}.`, r.tip].filter((x) => x && (frozen || !/^Cong[eé]la(lo)? s/.test(x))).join(" ")}</p>
+          )}
           {/(maraolmoss|instagram)\.com\//.test(r.link) && <a href={r.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block py-2 text-[15px] text-gray-900 underline underline-offset-4 hover:text-indigo-600">{r.link.includes("instagram.com/") ? "Ver el vídeo de la receta de Mara" : "Ver la receta entera en la web de Mara"}</a>}
         </section>
       </div>
