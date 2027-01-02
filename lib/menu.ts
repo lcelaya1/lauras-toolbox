@@ -89,3 +89,21 @@ export function shopping(plan: Plan, out: string[], recipes: Recipes): Record<Se
   }
   return list;
 }
+
+/** What is left to buy in a week, with the amount that each dish needs. */
+export function purchase({ plan, out, recipes, checked }: Pick<MenuData, "plan" | "out" | "recipes" | "checked">) {
+  const portions = new Map<string, number>();
+  for (const m of mealsOf(plan, out, recipes)) if (!m.out) portions.set(m.recipe, (portions.get(m.recipe) ?? 0) + 1);
+  if (!out.includes(SWEET) && recipes[plan.sweet]) portions.set(plan.sweet, recipes[plan.sweet].serves);
+  const dishes = [...portions].filter(([id]) => recipes[id]).map(([id, n]) => ({ ...recipes[id], portions: n }));
+  const list = shopping(plan, out, recipes);
+  const items = (sections: Section[]) => sections.flatMap((s) => list[s]).filter((name) => !checked.includes(name)).map((name) => ({
+    name, for: dishes.flatMap((d) => d.items.filter((i) => i.name === name).map((i) => ({ dish: d.name, amount: i.amount ?? null }))),
+  }));
+  return {
+    menu: plan.menu,
+    dishes: dishes.map((d) => ({ name: d.name, portions: d.portions, recipe_serves: d.serves, link: d.link || null })),
+    buy: items(["veg", "meat", "fridge", "pantry"]),
+    maybe_at_home: items(["have"]).map((i) => i.name),
+  };
+}

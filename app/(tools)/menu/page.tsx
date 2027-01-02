@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icons";
 import { Heading } from "@/components/Lists";
-import { addDays, mealsOf, SECTIONS, shopping, SWEET, type Meal, type MenuData, type Recipe, type Section } from "@/lib/menu";
+import { addDays, mealsOf, purchase, SECTIONS, shopping, SWEET, type Meal, type MenuData, type Recipe, type Section } from "@/lib/menu";
 
 const SHORT = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -18,6 +18,29 @@ const date = (day: string, o: Intl.DateTimeFormatOptions) => new Date(`${day}T00
 function span(week: string) {
   const end = addDays(week, 6), month = { day: "numeric", month: "long" } as const;
   return `del ${week.slice(0, 7) === end.slice(0, 7) ? date(week, { day: "numeric" }) : date(week, month)} al ${date(end, month)}`;
+}
+
+/** What Claude needs to fill the cart. It never places the order. */
+function cartPrompt(data: MenuData) {
+  const { menu, dishes, buy, maybe_at_home: home } = purchase(data);
+  const amounts = (i: (typeof buy)[number]) => i.for.map((f) => f.amount && `${f.amount} para ${f.dish}`).filter(Boolean).join(", ");
+  return `Llena mi carrito de Mercadona con la compra de mi menú ${span(data.week)} (menú ${menu}).
+
+1. Mira la compra en Laura's Toolbox, con get_weekly_menu y week ${data.week}. Si no tienes esa herramienta, usa la lista de abajo.
+2. Abre https://tienda.mercadona.es en mi Chrome y comprueba que arriba pone «Hola Laura». Si hay otra cuenta, para y avísame.
+3. Si el carrito ya tiene algo, pregúntame antes de vaciarlo.
+4. Busca los productos de uno en uno con el buscador de la tienda. Elige Hacendado si hay, y calcula las unidades según las raciones de cada plato.
+5. No añadas lo de «Quizá ya lo tengo»: recuérdamelo al final.
+6. Al acabar, recarga la página y comprueba que el carrito se ha guardado. Dime el total y lo que no hayas encontrado.
+
+No pulses «Tramitar pedido»: el pedido y el pago los hago yo.
+
+Platos: ${dishes.map((d) => `${d.name} (${d.portions} ${d.portions === 1 ? "ración" : "raciones"})`).join(", ")}.
+
+Comprar:
+${buy.map((i) => `- ${i.name}${amounts(i) && `: ${amounts(i)}`}`).join("\n")}
+
+Quizá ya lo tengo: ${home.join(", ")}.`;
 }
 
 const change = (body: unknown) =>
@@ -203,9 +226,21 @@ function RecipeView({ r, photo, slot, meals, skipped, past, stars, onBack, onRat
       <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between md:gap-12">
         <div className="min-w-0">
           <h1 className="text-balance font-serif text-[34px] leading-tight tracking-tight text-gray-900 md:text-[44px]">{r.name}</h1>
-          {!sweet && times && <p className="mt-2 text-[15px] text-gray-600">{times}</p>}
           {(frozen || r.tip) && (
             <p className="mt-1 text-[15px] text-gray-600">{[frozen && `Congela la otra ración para el ${DAYS[frozen.day].toLowerCase()}.`, r.tip].filter((x) => x && (frozen || !/^Cong[eé]la(lo)? s/.test(x))).join(" ")}</p>
+          )}
+          {!sweet && times && (
+            <div role="img" aria-label={times} className="-ml-1 mt-5 flex gap-1.5">
+              {DAYS.map((name, d) => {
+                const m = mine.find((x) => x.day === d);
+                return (
+                  <span key={name} className="w-11 text-center text-xs text-gray-900">
+                    <span className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm ${m ? "bg-indigo-600 text-white" : "bg-indigo-50 text-gray-500"}`}>{"LMXJVSD"[d]}</span>
+                    <span className="mt-1 block h-4">{m && (m.slot.endsWith("c") ? "Comida" : "Cena")}</span>
+                  </span>
+                );
+              })}
+            </div>
           )}
           <dl className="mt-5 flex gap-9">
             {([["bell", "Tiempo", `${r.minutes} min`], ["bowl", "Raciones", r.serves]] as const).map(([icon, label, value]) => (
@@ -262,6 +297,7 @@ function Shopping({ data, setData }: { data: MenuData; setData: React.Dispatch<R
   const { week, plan, out, recipes, checked } = data;
   const pending = useRef(new Map<string, boolean>()), busy = useRef(false);
   const [offline, setOffline] = useState(false);
+  const [sent, setSent] = useState(false);
 
   const send = useCallback(async () => {
     if (busy.current) return;
@@ -290,10 +326,17 @@ function Shopping({ data, setData }: { data: MenuData; setData: React.Dispatch<R
     send();
   }
 
-  const list = shopping(plan, out, recipes);
+  const list = shopping(plan, out, recipes), prompt = cartPrompt(data);
   return (
     <section id="compra" className="mt-11 scroll-mt-6">
-      <Heading title="La compra" />
+      <div className="flex items-start justify-between gap-6">
+        <Heading title="La compra" />
+        {/* Claude fills the cart in the browser of the computer, so the phone doesn't offer it. */}
+        <div className="hidden items-center gap-4 lg:-mt-2 lg:mb-3 lg:flex">
+          <span role="status" className="text-sm text-gray-600">{sent && "Texto copiado. Si no se abre Claude, pégalo en un chat nuevo."}</span>
+          <a href={`claude://cowork/new?q=${encodeURIComponent(prompt)}`} onClick={() => { navigator.clipboard?.writeText(prompt).then(() => setSent(true), () => {}); }} className={`${ROUND} shrink-0 bg-white px-4`}>Mandar a Mercadona</a>
+        </div>
+      </div>
       {offline && <p role="status" className="sticky top-2 z-10 mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Sin conexión. Sigue marcando y no cierres la página: se guardará cuando vuelva.</p>}
       <div className="grid gap-x-8 border-t border-gray-200 pt-4 sm:grid-cols-2 lg:grid-cols-4">
         {COLUMNS.map((column) => (

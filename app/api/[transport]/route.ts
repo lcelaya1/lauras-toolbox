@@ -9,6 +9,8 @@ import { asDigest, isActaUrl } from "@/lib/meeting-digest";
 import { findMissingActas, findUnsavedMeetings, saveMeetingsIfNew } from "@/lib/meetings-sync";
 import { getPendingThreads, getRecentlyReplied, getThread, listAccounts, searchMail } from "@/lib/mail";
 import { LIMITS } from "@/lib/mail/common";
+import { isWeek, purchase } from "@/lib/menu";
+import { readWeek } from "@/lib/menu-store";
 
 export const maxDuration = 60;
 
@@ -342,6 +344,24 @@ ${CATEGORY_HELP}`,
         return await updateActa(meeting_id, url)
           ? { content: [{ type: "text" as const, text: JSON.stringify({ ok: true, meeting_id, url }) }] }
           : taskError({ error: `Meeting ${meeting_id} not found.` });
+      },
+    );
+
+    // ── Weekly menu ───────────────────────────────────────────────────────
+
+    server.registerTool(
+      "get_weekly_menu",
+      {
+        title: "Get Weekly Menu",
+        description: `Laura's menu for a week and what is left to buy for it. Use it to fill the supermarket cart.
+dishes lists what is cooked and how many portions of it are eaten in the week; buy has each ingredient once, with the amount per dish when the recipe gives it; maybe_at_home are basics to ask about, not to buy. What Laura has already ticked as bought, and the dishes skipped that week, are left out.`,
+        inputSchema: { week: z.string().optional().describe("Monday of the week, YYYY-MM-DD. By default, the week in use.") },
+      },
+      async ({ week }) => {
+        if (week !== undefined && !isWeek(week)) return taskError({ error: "week must be a Monday, as YYYY-MM-DD." });
+        const data = await readWeek(week);
+        if (!data || (week && data.week !== week)) return taskError({ error: "There is no menu for that week yet." });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ week: data.week, ...purchase(data) }, null, 2) }] };
       },
     );
 
